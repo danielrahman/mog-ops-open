@@ -112,6 +112,67 @@ test "the plan opens from Mozek with the saved exercises and saves an edit"
   clock settle
   expect tree missing "lift-card-Chest Press"
 
+test "a lift is swapped and added from the whole library"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  tap "model-chip"
+  clock data
+  clock settle
+  tap "setup-plan"
+  clock data
+  clock settle
+  tap "lift-Chest Press"
+  clock settle
+  tap "swap-find"
+  clock data
+  clock settle
+  expect text "finder-title" == "Vyměnit: Tlak na prsa"
+  expect tree missing "setup-save"
+  expect tree has "find-Bench Press"
+  expect tree missing "find-Barbell Squat"
+  tap "finder-close"
+  clock settle
+  expect tree has "lift-card-Chest Press"
+  tap "lift-Chest Press"
+  clock settle
+  tap "swap-find"
+  clock data
+  clock settle
+  type "finder-search" "svend"
+  clock data
+  tap "find-Svend Press"
+  clock data
+  clock settle
+  tap "choose-Svend Press"
+  clock data
+  clock data
+  clock settle
+  expect tree missing "finder"
+  expect tree missing "lift-card-Chest Press"
+  expect tree has "lift-card-Svend Press"
+  tap "plan-add"
+  clock settle
+  tap "add-find"
+  clock data
+  clock settle
+  type "finder-search" "face pull"
+  clock data
+  tap "find-Face Pull"
+  clock data
+  clock settle
+  tap "choose-Face Pull"
+  clock data
+  clock settle
+  expect tree has "lift-card-Face Pull"
+  tap "setup-save"
+  clock data
+  clock data
+  clock settle
+  expect tree has "mozek"
+
 test "without an OpenAI key the icon page says what is missing"
   type "conn-token" "mog-new"
   tap "conn-save"

@@ -1,6 +1,7 @@
 // MOG OPS Worker: auth, routing, media in R2, everything else in the user's Durable Object ("mog").
 import type { MediaStored } from "../../spec/api";
 import { Mog } from "./mog";
+import { exerciseArt } from "./exercise-art";
 import { errorResponse, mediaKey, type ErrorCode, type RouteResult } from "./util";
 
 export { Mog };
@@ -135,6 +136,9 @@ async function route(request: Request, env: Env): Promise<Response> {
         const body = await readJson(request);
         return body instanceof Response ? body : send(await stub.patchMeal(a, body.value));
       }
+      break;
+    case "exercise-art": // the library's drawn pictures
+      if (parts.length === 3 && method === "GET") return exerciseArt(env, a, b);
       break;
     case "exercise-photos":
       if (parts.length !== 1) break;

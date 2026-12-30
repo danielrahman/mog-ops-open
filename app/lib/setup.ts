@@ -3,9 +3,10 @@
 import type { Result, Storage, Store } from '../app.contract.d.ts';
 import type { Setup } from '../spec/setup.ts';
 import {
-  LETTERS, MUSCLES, dose, liftsFor, muscleOf, planTemplate, suggestTargets, targetsFrom,
+  LETTERS, MUSCLES, dose, groupLabel, groupOf, liftsFor, muscleOf, planTemplate, suggestTargets, targetsFrom,
   type Gear, type Goal, type Muscle, type PlanDay, type Profile, type Targets,
 } from '../spec/profile.ts';
+import { inLibrary } from '../spec/exercises.ts';
 import { exerciseView } from './exercises.ts';
 import { call, getJson, reply } from './http.ts';
 import { uploadPhoto } from './outbox.ts';
@@ -104,6 +105,7 @@ export function planDraft(saved: string, gear: string, days: number, edits: read
   return {
     json: JSON.stringify(plan),
     count: plan.length,
+    library: plan.flatMap((d) => d.exercises.map((x) => x.name)).filter((name) => inLibrary(name)),
     summary: `${plan.length}× týdně · ${sets} sérií`,
     days: plan.map((d) => ({
       letter: d.letter,
@@ -117,8 +119,10 @@ export function planDraft(saved: string, gear: string, days: number, edits: read
         const muscle = muscleOf(x.name);
         return {
           name: v.name,
+          photoKey: v.photoKey,
           cs: v.cs || v.name,
-          muscle: muscle ? MUSCLES[muscle] : 'Vlastní cvik',
+          group: groupOf(x.name) ?? '',
+          muscle: groupLabel(x.name),
           dose: `${x.sets} × ${x.lo}-${x.hi}`,
           sets: x.sets,
           preview: v.preview,

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Downloads one logical day as Markdown from GET /v1/export/:dayKey into denik/mog-ops/<dayKey>.md.
+// Downloads logical days as Markdown from GET /v1/export/:dayKey into denik/mog-ops/<dayKey>.md.
 //
 //   node scripts/export-denik.mjs                 current logical day (Europe/Prague, starts at 9:00)
 //   node scripts/export-denik.mjs 2026-12-14      a given day
+//   node scripts/export-denik.mjs 2026-12-01 2026-12-14   every day from the first to the second
 //   node scripts/export-denik.mjs 2026-12-14 --url https://mog-ops.example.workers.dev
 //
 // Server: --url, else MOG_URL, else http://127.0.0.1:8787 (wrangler dev). Token: MOG_TOKEN, else server/.dev.vars.
@@ -10,7 +11,8 @@
 //
 // The script never overwrites a file it did not create. Each export ends with a marker line holding the SHA-256 of the
 // text above it. An existing file is replaced only when its marker is valid and the hash still matches, meaning this
-// script wrote it and nobody has edited it since. Anything else is left alone and the script exits with code 2.
+// script wrote it and nobody has edited it since. Anything else is left alone and the script exits with code 2, after it
+// has saved the other days.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -22,6 +24,7 @@ const DIR = join(ROOT, "denik", "mog-ops");
 const MARKER = /<!-- mog-ops export sha256:([0-9a-f]{64}) -->\n?$/;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_START_HOUR = 9;
+const MAX_DAYS = 1000;
 
 function fail(message, code = 1) {
   console.error(message);
@@ -31,14 +34,19 @@ function fail(message, code = 1) {
 function args() {
   const list = process.argv.slice(2);
   let url = process.env.MOG_URL || "http://127.0.0.1:8787";
-  let dayKey = "";
+  const days = [];
   for (let i = 0; i < list.length; i++) {
     if (list[i] === "--url") url = list[++i] ?? "";
-    else if (DAY_KEY.test(list[i])) dayKey = list[i];
+    else if (DAY_KEY.test(list[i]) && !Number.isNaN(Date.parse(list[i])) && days.length < 2) days.push(list[i]);
     else fail(`Neznámý argument: ${list[i]}`);
   }
   if (!/^https?:\/\/[^\s]+$/.test(url)) fail("Adresa serveru musí začínat http:// nebo https://.");
-  return { url: url.replace(/\/+$/, ""), dayKey: dayKey || currentDayKey() };
+  const [from = currentDayKey(), to = from] = days;
+  const dayKeys = [];
+  for (let at = Date.parse(from); at <= Date.parse(to); at += 86_400_000) dayKeys.push(new Date(at).toISOString().slice(0, 10));
+  if (!dayKeys.length) fail("První den musí být před druhým.");
+  if (dayKeys.length > MAX_DAYS) fail(`Najednou jde stáhnout nejvýš ${MAX_DAYS} dní.`);
+  return { url: url.replace(/\/+$/, ""), dayKeys };
 }
 
 /** The logical day in Europe/Prague: before 9:00 it is still the previous date. */
@@ -80,53 +88,63 @@ function render(markdown) {
   return `${body}<!-- mog-ops export sha256:${sha256(body)} -->\n`;
 }
 
-const { url, dayKey } = args();
-let res;
-try {
-  res = await fetch(`${url}/v1/export/${dayKey}`, { headers: { authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(30_000) });
-} catch {
-  fail(`Server ${url} neodpovídá. Běží \`npm run dev\`?`);
-}
-const text = await res.text();
-if (res.status !== 200) {
+const { url, dayKeys } = args();
+const auth = { authorization: `Bearer ${token()}` };
+
+async function download(dayKey) {
+  let res;
+  try {
+    res = await fetch(`${url}/v1/export/${dayKey}`, { headers: auth, signal: AbortSignal.timeout(30_000) });
+  } catch {
+    fail(`Server ${url} neodpovídá. Běží \`npm run dev\`?`);
+  }
+  const text = await res.text();
+  if (res.status === 200) return render(text);
   let message = text.slice(0, 200);
   try {
     message = JSON.parse(text).error?.message ?? message;
   } catch {
     // not JSON, keep the start of the body
   }
-  fail(`Export dne ${dayKey} selhal (HTTP ${res.status}): ${message}`);
+  return fail(`Export dne ${dayKey} selhal (HTTP ${res.status}): ${message}`);
 }
 
-const content = render(text);
-const target = join(DIR, `${dayKey}.md`);
-const shown = relative(ROOT, target);
-mkdirSync(DIR, { recursive: true, mode: 0o700 });
-
-if (!existsSync(target)) {
-  try {
-    writeFileSync(target, content, { flag: "wx", mode: 0o600 });
-  } catch {
-    fail(`Soubor ${shown} mezitím vznikl jinde, nepřepisuju ho.`, 2);
+/** Saves one day. False when a file that is not ours stands in the way. */
+function save(dayKey, content) {
+  const target = join(DIR, `${dayKey}.md`);
+  const shown = relative(ROOT, target);
+  if (!existsSync(target)) {
+    try {
+      writeFileSync(target, content, { flag: "wx", mode: 0o600 });
+    } catch {
+      console.error(`Soubor ${shown} mezitím vznikl jinde, nepřepisuju ho.`);
+      return false;
+    }
+    console.log(`Uloženo ${shown}`);
+    return true;
   }
-  console.log(`Uloženo ${shown}`);
-  process.exit(0);
+  const existing = readFileSync(target, "utf8");
+  if (!ownedAndUnchanged(existing)) {
+    console.error(`Soubor ${shown} nevytvořil tento skript, nebo byl od exportu upravený. Nepřepisuju ho.`);
+    return false;
+  }
+  if (existing === content) {
+    console.log(`Beze změny ${shown}`);
+    return true;
+  }
+  const tmp = join(DIR, `.${dayKey}.md.tmp-${process.pid}`);
+  try {
+    writeFileSync(tmp, content, { flag: "wx", mode: 0o600 });
+    renameSync(tmp, target);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    fail(`Zápis ${shown} selhal: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  console.log(`Aktualizováno ${shown}`);
+  return true;
 }
 
-const existing = readFileSync(target, "utf8");
-if (!ownedAndUnchanged(existing)) {
-  fail(`Soubor ${shown} nevytvořil tento skript, nebo byl od exportu upravený. Nepřepisuju ho.`, 2);
-}
-if (existing === content) {
-  console.log(`Beze změny ${shown}`);
-  process.exit(0);
-}
-const tmp = join(DIR, `.${dayKey}.md.tmp-${process.pid}`);
-try {
-  writeFileSync(tmp, content, { flag: "wx", mode: 0o600 });
-  renameSync(tmp, target);
-} catch (error) {
-  rmSync(tmp, { force: true });
-  fail(`Zápis ${shown} selhal: ${error instanceof Error ? error.message : String(error)}`);
-}
-console.log(`Aktualizováno ${shown}`);
+mkdirSync(DIR, { recursive: true, mode: 0o700 });
+let refused = 0;
+for (const dayKey of dayKeys) if (!save(dayKey, await download(dayKey))) refused++;
+if (refused) process.exitCode = 2;

@@ -82,6 +82,7 @@ import {
 } from "./gamelogic";
 import { claimIcon, ICON_KEY, iconKeys, iconState, iconWake, likeness, processIcon, storedIcon, type StoredIcon } from "./icon";
 import { apiKey, checkKey, hasKey, keySlot, keyState, LABEL, PROVIDERS, sealKey } from "./keys";
+import { inLibrary } from "../../spec/exercises";
 import { canonicalExercise, exerciseDef, nextDay, planLetterOf, trainingWeekdays } from "./plan";
 import { PROFILE_KEY, profileFromBody, profileOf, setupDone } from "./profile";
 import { applySettingsPatch, AVAILABLE, DEFAULT_SETTINGS, rolesInUse, STT_USD_PER_MINUTE, thinkingLevel, type Role, type StoredSettings } from "./settings";
@@ -161,7 +162,7 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/heic"]);
 const AUDIO_TYPES = new Set(["audio/mp4", "audio/m4a", "audio/wav"]);
 // Images go into Pi's transcript in DO SQLite, whose rows are capped at 2 MB: keep the base64 well below that.
 const IMAGE_LIMITS = { maxWidth: 1568, maxHeight: 1568, maxBytes: 1_400_000 };
-// read_photo sends the stored photo to Claude, not into the transcript: up to Claude's 2576 px, base64 below its 5 MB.
+// read_photo sends the stored photo to the model directly, not into the transcript: up to Claude's 2576 px, base64 below its 5 MB.
 // An app photo (at most 2048 px and 2.5 MB) passes as it is.
 const READ_LIMITS = { maxWidth: 2576, maxHeight: 2576, maxBytes: 4_500_000 };
 const KIND_CZ = { voice: "hlasovka", photo: "fotka", text: "text" } as const;
@@ -351,6 +352,11 @@ export class Mog extends DurableObject<Env> {
 
   private hasKey(provider: Provider): boolean {
     return hasKey(this.sql, this.env, provider);
+  }
+
+  /** Who looks things up on the web and reads small print: Claude when its key is there, otherwise GPT. */
+  private lookupProvider(): Provider | null {
+    return this.hasKey("anthropic") ? "anthropic" : this.hasKey("openai") ? "openai" : null;
   }
 
   private settings(): StoredSettings {
@@ -1131,20 +1137,21 @@ export class Mog extends DurableObject<Env> {
     if (stored) return stored;
     const query = request.trim().slice(0, 500);
     if (!query) return { text: "Chybí, co hledat.", isError: true };
-    if (!this.hasKey("anthropic")) return { text: "Hledání na webu potřebuje klíč Anthropic, který uživatel nemá připojený. Odhadni jídlo bez něj.", isError: true };
-    const searcher = searcherFor(await this.key("anthropic"), this.fake);
+    const provider = this.lookupProvider();
+    if (!provider) return { text: "Hledání na webu potřebuje klíč Anthropic nebo OpenAI a uživatel žádný připojený nemá. Odhadni jídlo bez něj.", isError: true };
+    const searcher = searcherFor(provider, await this.key(provider), this.fake);
     try {
       const answer = await searcher.search(query, czechDate(calendarDate(this.now())), signal);
       const outcome: ToolOutcome = { text: answerText(answer) };
       await this.write(() => {
         saveToolResult(this.sql, key, outcome, this.now());
-        this.bumpUsage("anthropic", answer.usd, 0);
+        this.bumpUsage(provider, answer.usd, 0);
       });
       return outcome;
     } catch (err) {
       if (!(err instanceof WebSearchError)) throw err;
       console.error("search_web failed", err.message);
-      if (err.usd > 0) await this.write(() => this.bumpUsage("anthropic", err.usd, 0));
+      if (err.usd > 0) await this.write(() => this.bumpUsage(provider, err.usd, 0));
       return { text: `Hledání na webu selhalo (${err.message}). Odhadni jídlo bez něj.`, isError: true };
     }
   }
@@ -1161,7 +1168,8 @@ export class Mog extends DurableObject<Env> {
     const question = args.question.trim().slice(0, 500);
     if (!question) return { text: "Chybí, co na fotce přečíst.", isError: true };
     if (!MEDIA_ID.test(id)) return { text: "Id fotky musí být m_ a UUID z hranaté závorky u zprávy.", isError: true };
-    if (!this.hasKey("anthropic")) return { text: "Čtení v plném rozlišení potřebuje klíč Anthropic, který uživatel nemá připojený. Vycházej z náhledu, u nejasné etikety popros o přepsání hodnot.", isError: true };
+    const provider = this.lookupProvider();
+    if (!provider) return { text: "Čtení v plném rozlišení potřebuje klíč Anthropic nebo OpenAI a uživatel žádný připojený nemá. Vycházej z náhledu, u nejasné etikety popros o přepsání hodnot.", isError: true };
     const obj = await this.env.MEDIA.get(mediaKey(id));
     const type = obj?.httpMetadata?.contentType ?? "";
     if (!obj || !IMAGE_TYPES.has(type) || type === "image/heic") {
@@ -1170,19 +1178,19 @@ export class Mog extends DurableObject<Env> {
     }
     const fitted = await fitImage(new Uint8Array(await obj.arrayBuffer()), type, READ_LIMITS, this.images);
     if (fitted.kind !== "fitted") return { text: "Fotku se nepodařilo zpracovat.", isError: true };
-    const reader = photoReaderFor(await this.key("anthropic"), this.fake);
+    const reader = photoReaderFor(provider, await this.key(provider), this.fake);
     try {
       const answer = await reader.read(fitted.image, question, signal);
       const outcome: ToolOutcome = { text: answer.text };
       await this.write(() => {
         saveToolResult(this.sql, key, outcome, this.now());
-        this.bumpUsage("anthropic", answer.usd, 0);
+        this.bumpUsage(provider, answer.usd, 0);
       });
       return outcome;
     } catch (err) {
       if (!(err instanceof PhotoReadError)) throw err;
       console.error("read_photo failed", err.message);
-      if (err.usd > 0) await this.write(() => this.bumpUsage("anthropic", err.usd, 0));
+      if (err.usd > 0) await this.write(() => this.bumpUsage(provider, err.usd, 0));
       return { text: `Čtení fotky selhalo (${err.message}). Vycházej z náhledu, u baleného výrobku zkus search_web.`, isError: true };
     }
   }
@@ -1790,7 +1798,10 @@ export class Mog extends DurableObject<Env> {
 
   async exercisePhotos() {
     const photos = this.sql.exec<{name:string;id:string}>("SELECT name,id FROM exercise_photos WHERE state='ready' ORDER BY rowid DESC").toArray();
-    return ok({photos});
+    // Lifts from the big library in the plan and in recent workouts, so the app downloads just their drawings.
+    const used = [...profileOf(this.sql).plan.flatMap((d) => d.exercises), ...allWorkouts(this.sql).slice(-30).flatMap((w) => w.exercises)];
+    const library = [...new Set(used.map((e) => inLibrary(e.name)?.name ?? ""))].filter(Boolean);
+    return ok({photos, library});
   }
 
   async requestExercisePhoto(body: unknown) {

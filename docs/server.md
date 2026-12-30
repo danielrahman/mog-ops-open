@@ -73,11 +73,7 @@ MOG_URL=https://mog-ops.<účet>.workers.dev npm run rohlik
 
 Server nákupy jen čte. Košík ani objednávky nemění.
 
-**Export dne** jako Markdown do složky `denik/`:
-
-```sh
-MOG_URL=https://mog-ops.<účet>.workers.dev npm run export-denik -- 2026-12-14
-```
+**Export dat** a práce s nimi v jakékoli AI: [docs/data.md](data.md).
 
 **Přepis hlasu přes Workers AI** místo OpenAI. Do `wrangler.jsonc` přidej `"ai": { "binding": "AI" }` a v nastavení přepni přepis na `workers-ai`. Cloudflare si ho účtuje podle spotřeby. V tomhle projektu není otestovaný proti skutečné službě.
 

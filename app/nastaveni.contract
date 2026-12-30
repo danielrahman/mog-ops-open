@@ -1,14 +1,15 @@
 // The setup. On a new server it stands in Dnes's place and leads through five pages: you, the API keys, the mog icon,
 // the exercises and a last look. Later each page opens on its own from Mozek. Nothing is saved until the last button,
 // except a key and the icon, which act at once.
-use SetupView, Suggested, PlanDraft, DraftDay, DraftLift, LiftOption, KeyRow, StagedPhoto, Reply from "./shapes.contract"
+use SetupView, Suggested, PlanDraft, DraftDay, DraftLift, LiftOption, KeyRow, MediaFile, ArtFiles, StagedPhoto, Reply, drawn from "./shapes.contract"
+use ExerciseFinder from "./cviky.contract"
 use Card, CoachAvatar, ExpandIcon, Tag from "./parts.contract"
 
 shape Screen
   prefersReducedMotion: bool
 
 fn pageTitle(page: string): string = page == "profil" ? "Kdo jsi" : page == "klice" ? "Připoj AI" : page == "ikona" ? "Mog ikona" : page == "plan" ? "Tvoje cviky" : "Hotovo"
-fn pageLead(page: string): string = page == "profil" ? "Podle toho kouč počítá jídlo a mluví s tebou." : page == "klice" ? "Kouč běží na tvém vlastním klíči. Stačí jeden, se dvěma umí víc." : page == "ikona" ? "Z tvojí fotky vznikne ikona, kterou uvidíš u kouče." : page == "plan" ? "Vyber vybavení a dny. Každý cvik jde vyměnit." : "Ještě poslední kontrola."
+fn pageLead(page: string): string = page == "profil" ? "Podle toho kouč počítá jídlo a mluví s tebou." : page == "klice" ? "Kouč běží na tvém vlastním klíči. OpenAI stačí na všechno." : page == "ikona" ? "Z tvojí fotky vznikne ikona, kterou uvidíš u kouče." : page == "plan" ? "Vyber vybavení a dny. Každý cvik jde vyměnit." : "Ještě poslední kontrola."
 
 component SetupScreen
   props
@@ -79,6 +80,23 @@ component SetupScreen
   action editPlan(change: string)
     edits = edits.concat([change])
     haptic("selection")
+  resource planArt = exerciseArt(server, plan.library) when page == "plan" as shape ArtFiles else empty()
+  // The whole library stands in the plan's place while a lift is being looked for: "A|add" or "A|swap|Chest Press".
+  state openDay = "A"
+  state seeking = ""
+  derive seekDay = seeking == "" ? [] : plan.days.filter(d => seeking.startsWith(`${d.letter}|`))
+  derive finding = page == "plan" and seekDay.length > 0
+  derive seekTaken = seekDay.map(d => d.lifts.map(l => l.name)).flat()
+  derive seekLift = seekDay.map(d => d.lifts.filter(l => seeking == `${d.letter}|swap|${l.name}`)).flat()
+  action showDay(letter: string)
+    openDay = letter
+  action seek(change: string)
+    seeking = change
+  action closeFinder
+    seeking = ""
+  action chooseFound(lift: string)
+    editPlan(`${seeking}|${lift}`)
+    seeking = ""
 
   // ---------- saving ----------
   mutation saved as shape Reply then afterSave
@@ -102,7 +120,7 @@ component SetupScreen
 
   view
     column flex=1 min-height=0 display="flex" flex-direction="column" background-color="page" testId="setup"
-      scroll id=`setup-scroll-${page}` flex=1 min-height=0 testId="setup-scroll"
+      scroll id=`setup-scroll-${finding ? "cviky" : page}` flex=1 min-height=0 testId="setup-scroll"
         column padding=(only == "" ? "calc(env(safe-area-inset-top) + 16px) 16px 24px" : "8px 16px 32px") gap=16
           if only == ""
             row gap=6 role="img" aria-label=`Krok ${step + 1} z 5` testId="setup-progress"
@@ -111,7 +129,8 @@ component SetupScreen
           column gap=4
             if only == ""
               text pageTitle(page) role="heading" aria-level=1 font="-exact-title1" font-weight=700 testId="setup-title"
-            text pageLead(page) color="ink.soft"
+            if not finding
+              text pageLead(page) color="ink.soft"
           if page == "profil"
             ProfilePage(name=name, weight=weight, goal=goal, kcal=kcal, protein=protein, estimated=(suggested.ok and not kcalEdited and not proteinEdited),
               typeName=typeName, typeWeight=typeWeight, pickGoal=pickGoal, typeKcal=typeKcal, typeProtein=typeProtein)
@@ -119,8 +138,13 @@ component SetupScreen
             KeysPage(server=server, keys=setup.keys, changed=changed)
           if page == "ikona"
             IconPage(server=server, setup=setup, face=face, changed=changed)
-          if page == "plan"
-            PlanPage(plan=plan, gear=gear, days=(templateDays > 0 ? templateDays : plan.count), still=screen.prefersReducedMotion, pickGear=pickGear, pickDays=pickDays, edit=editPlan)
+          if finding
+            Card()
+              text (match first(seekLift) { case some(l) => `Vyměnit: ${l.cs}`, case none => "Přidat cvik" }) font="-exact-headline" role="heading" aria-level=2 testId="finder-title"
+              ExerciseFinder(server=server, portraits=[], mine=[], plan=true, gear=gear, taken=seekTaken, start=(match first(seekLift) { case some(l) => l.group, case none => "" }),
+                verb=(seekLift.length > 0 ? "Vyměnit za tenhle" : "Přidat do tréninku"), choose=chooseFound)
+          else if page == "plan"
+            PlanPage(plan=plan, art=planArt.files, open=openDay, show=showDay, seek=seek, gear=gear, days=(templateDays > 0 ? templateDays : plan.count), still=screen.prefersReducedMotion, pickGear=pickGear, pickDays=pickDays, edit=editPlan)
           if page == "konec" or only == "profil"
             Card()
               text "Co má kouč vědět" font="-exact-headline" id="setup-note-label"
@@ -143,16 +167,19 @@ component SetupScreen
           if saveError != ""
             text saveError color="danger.ink" role="alert" testId="setup-error"
       row gap=10 padding=(only == "" ? "10px 16px calc(env(safe-area-inset-bottom) + 10px)" : "10px 16px") 
-        if only == "" and step > 0
+        if finding
+          button press=closeFinder buttonStyle="bordered" -exact-control-size="large" min-height=50 flex=1 testId="finder-close"
+            text "Zpět na trénink"
+        else if only == "" and step > 0
           button press=previous buttonStyle="bordered" -exact-control-size="large" min-height=50 testId="setup-back"
             text "Zpět"
-        if last and (page == "klice" or page == "ikona")
+        if last and not finding and (page == "klice" or page == "ikona")
           button press=done buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 testId="setup-close"
             text "Hotovo"
-        else if last
+        else if last and not finding
           button press=save buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 disabled=(pending(saved) or plan.count == 0) testId="setup-save"
             text (pending(saved) ? "Ukládám…" : only == "" ? "Začít" : "Uložit")
-        else
+        else if not finding
           button press=next buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 testId="setup-next"
             text (page == "klice" and not setup.hasOpenai and not setup.hasAnthropic ? "Přidat později" : page == "ikona" and setup.icon == "none" ? "Přeskočit" : "Pokračovat")
 
@@ -289,7 +316,7 @@ component KeyCard
       row gap=10 align-items="center"
         column flex=1 min-width=0 gap=2
           text row.label font="-exact-title3" font-weight=700
-          text (openai ? "Kouč, hlasové zprávy a mog ikona" : "Hledání na webu, čtení etiket a týdenní souhrn") font="-exact-footnote" color="ink.soft"
+          text (openai ? "Kouč, jídlo z webu, čtení etiket, hlasové zprávy a mog ikona" : "Kouč, jídlo z webu a čtení etiket") font="-exact-footnote" color="ink.soft"
         Tag(label=(row.connected ? "Připojeno" : "Chybí"), bg=(row.connected ? "done.bg" : "card.inset"), ink=(row.connected ? "done.ink" : "ink.soft"))
       if row.connected
         text row.status font="-exact-subheadline" color="ink.soft" testId=`key-status-${row.provider}`
@@ -407,18 +434,19 @@ component IconPage
 component PlanPage
   props
     plan: PlanDraft
+    art: MediaFile[]
+    open: string
+    show: action
+    seek: action
     gear: string
     days: number
     still: bool
     pickGear: action
     pickDays: action
     edit: action
-  state open = "A"
   derive opened = plan.days.filter(d => d.letter == open)
   derive current = opened.length > 0 ? opened : plan.days.slice(0, 1)
   derive shown = match first(current) { case some(d) => d.letter, case none => "A" }
-  action show(letter: string)
-    open = letter
   view
     column gap=16
       Card()
@@ -437,13 +465,15 @@ component PlanPage
           button role="radio" aria-checked=(d.letter == shown) press=show(d.letter) flex=1 aria-label=`${d.title}, ${d.weekdayLabel}` testId=`plan-day-${d.letter}`
             text `${d.letter} · ${d.weekdayShort}`
       for d in current key=d.letter
-        PlanDayCard(day=d, still=still, edit=edit)
+        PlanDayCard(day=d, art=art, still=still, edit=edit, seek=seek)
 
 component PlanDayCard
   props
     day: DraftDay
+    art: MediaFile[]
     still: bool
     edit: action
+    seek: action
   state adding = false
   state group = ""
   derive openGroup = day.groups.filter(x => x.id == groupShown)
@@ -471,7 +501,7 @@ component PlanDayCard
           option "Sobota" value="5"
           option "Neděle" value="6"
       for l in day.lifts key=`${day.letter}-${l.name}`
-        LiftCard(day=day.letter, lift=l, many=(day.lifts.length > 1), still=still, edit=edit)
+        LiftCard(day=day.letter, lift=l, art=art, many=(day.lifts.length > 1), still=still, edit=edit, seek=seek)
       button press=toggleAdd buttonStyle="bordered" -exact-control-size="large" min-height=50 width="100%" aria-expanded=adding disabled=(day.lifts.length >= 12) testId="plan-add"
         text (adding ? "Zavřít nabídku" : "Přidat cvik")
       if adding
@@ -483,15 +513,21 @@ component PlanDayCard
                 text g.label white-space="nowrap" font="-exact-subheadline" font-weight=600 color=(g.id == groupShown ? "card" : "ink")
           for g in openGroup key=g.id
             Strip(options=g.options, prefix="add", still=still, choose=add)
+          button press=seek(`${day.letter}|add`) buttonStyle="bordered" min-height=44 width="100%" testId="add-find"
+            text "Hledat v celé knihovně"
 
 component LiftCard
   props
     day: string
     lift: DraftLift
+    art: MediaFile[]
     many: bool
     still: bool
     edit: action
+    seek: action
   state open = false
+  derive start = drawn(art, lift.photoKey, 0, lift.preview)
+  derive finish = drawn(art, lift.photoKey, 1, lift.finish)
   action toggle
     open = not open
   action swap(name: string)
@@ -506,7 +542,7 @@ component LiftCard
     column background-color="card" border-radius=16 border="1px solid hairline" overflow="hidden" testId=`lift-card-${lift.name}`
       button appearance="none" press=toggle aria-expanded=open aria-label=`${lift.cs}, ${lift.dose}. Upravit cvik` width="100%" text-align="left" testId=`lift-${lift.name}`
         row gap=14 align-items="center" padding=12 width="100%" box-sizing="border-box" color="ink"
-          Motion(start=lift.preview, finish=lift.finish, width=96, height=84, still=still)
+          Motion(start=start, finish=finish, width=96, height=84, still=still)
           column flex=1 min-width=0 gap=4
             text lift.cs font="-exact-headline"
             if lift.name.toLowerCase() != lift.cs.toLowerCase()
@@ -517,12 +553,12 @@ component LiftCard
           ExpandIcon(expanded=open)
       if open
         column gap=14 padding="0 12px 14px" testId=`lift-detail-${lift.name}`
-          if lift.preview != ""
+          if start != "" and finish != ""
             row gap=8
-              for f in [lift.preview, lift.finish] key=f
+              for f in [start, finish] key=f
                 column flex=1 min-width=0 gap=4
                   image f width="100%" aspect-ratio="8 / 7" object-fit="contain" border-radius=10 background-color="drawing.paper" alt=""
-                  text (f == lift.preview ? "Začátek" : "Konec") font="-exact-caption1" color="ink.soft" text-align="center"
+                  text (f == start ? "Začátek" : "Konec") font="-exact-caption1" color="ink.soft" text-align="center"
           if lift.technique != ""
             text lift.technique font="-exact-subheadline"
           row gap=10 align-items="center"
@@ -532,10 +568,12 @@ component LiftCard
             text `${lift.sets}` font="-exact-headline" min-width=24 text-align="center" font-variant-numeric="tabular-nums" testId="sets-count"
             button press=more buttonStyle="bordered" min-width=48 min-height=44 disabled=(lift.sets >= 8) aria-label="Přidat sérii" testId="sets-more"
               image "symbol:add"
-          if lift.options.length > 0
-            column gap=8
-              text "Vyměnit za" font-weight=600
+          column gap=8
+            text "Vyměnit za" font-weight=600
+            if lift.options.length > 0
               Strip(options=lift.options, prefix="swap", still=still, choose=swap)
+            button press=seek(`${day}|swap|${lift.name}`) buttonStyle="bordered" min-height=44 width="100%" testId="swap-find"
+              text "Hledat v celé knihovně"
           if many
             button press=remove buttonStyle="borderless" destructive=true min-height=44 testId="lift-remove"
               text "Odebrat z tréninku"

@@ -8,8 +8,9 @@ import type { Answer, Result, Sources, Storage, Store } from './app.contract.d.t
 import type { MealPatch, ModelChoice, Progress, Reminder, Settings, SettingsPatch, Today, Transcript, Meal, Workout } from './spec/api.ts';
 import { TOKEN_KEY, base, call, errorOf, getJson, reply, token } from './lib/http.ts';
 import { mealView, progressView, reminderView, settingsView, todayView, trainingView, workoutView } from './lib/map.ts';
+import { searchExercises } from './lib/exercises.ts';
 import { forgetThread, liveFeed, pollFeed } from './lib/feed.ts';
-import { dropItem, enqueue, finishUpload, flushOutbox, exerciseGallery, forgetMedia, loadOutbox, mediaPath } from './lib/outbox.ts';
+import { dropItem, enqueue, finishUpload, flushOutbox, exerciseArt, exerciseGallery, forgetMedia, loadOutbox, mediaPath } from './lib/outbox.ts';
 import { loadSetup, makeIcon, planDraft, removeIcon, removeKey, saveKey, saveSetup, setIconPhotos, suggest } from './lib/setup.ts';
 import { flushSets, forgetSets, latestTraining, tapLog, tapSet, undoSet } from './lib/sets.ts';
 
@@ -116,6 +117,8 @@ const sources: Sources = {
   dropItem: ([server, requestId], _store, storage) => dropItem(storage, server, requestId),
   exerciseGallery: ([server], store, storage) => exerciseGallery(store, storage, server),
   mediaPath: ([server, id], store, storage) => mediaPath(store, storage, server, id),
+  exerciseArt: ([server, names], store, storage) => exerciseArt(store, storage, server, names),
+  searchExercises: ([query, group, gear, plan, skip, first, limit]) => searchExercises(query, group, gear, plan, skip, first, limit),
 
   // ---------- dictation ----------
   transcribe: ([server, path, type, durationMs], store, storage) => transcribe(store, storage, server, path, type, durationMs),
@@ -154,7 +157,7 @@ const sources: Sources = {
   loadWorkout: async ([server, id], store) =>
     workoutView(server, await getJson<Workout>(store, server, `/v1/workouts/${encodeURIComponent(id)}`)),
   loadTraining: async ([server], store, storage) => trainingView(server, await latestTraining(store, storage, server)),
-  loadTapLog: ([server, now, offset], _store, storage) => tapLog(storage, server, now, offset),
+  loadTapLog: ([server, now, offset, extra], _store, storage) => tapLog(storage, server, now, offset, extra),
   tapSet: ([server, exercise, kg, reps, title, at, offset], _store, storage) => tapSet(storage, server, exercise, kg, reps, title, at, offset),
   undoSet: ([server, id, at, offset], _store, storage) => undoSet(storage, server, id, at, offset),
   flushSets: ([server], store, storage) => flushSets(store, storage, server),

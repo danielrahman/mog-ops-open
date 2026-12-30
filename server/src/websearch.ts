@@ -1,8 +1,11 @@
 // Web lookups for the coach: a restaurant's menu and one dish's composition and portion, or a packaged product's
-// nutrition values and pack size. Pi has no hosted web search, so the search_web tool makes one nested Claude request
-// with Anthropic's web search and web fetch tools and hands the coach a short factual answer with its sources. Only the
-// request the coach writes leaves the server, never the diary.
+// nutrition values and pack size. Pi has no hosted web search, so the search_web tool makes one nested request to Claude
+// with Anthropic's web search and web fetch tools, or to GPT with OpenAI's web search when only that key is connected,
+// and hands the coach a short factual answer with its sources. Only the request the coach writes leaves the server,
+// never the diary.
 import Anthropic from "@anthropic-ai/sdk";
+import type { Provider } from "../../spec/api";
+import { askOpenAI, OpenAIError } from "./openai";
 
 export type WebSource = { title: string; url: string };
 export type WebAnswer = { text: string; sources: WebSource[]; usd: number };
@@ -156,6 +159,30 @@ export function anthropicSearcher(apiKey: string): WebSearcher {
   };
 }
 
+export function openaiSearcher(apiKey: string): WebSearcher {
+  return {
+    async search(request, today, signal) {
+      try {
+        return await askOpenAI(
+          apiKey,
+          "search_web",
+          {
+            instructions: PROMPT,
+            content: [{ type: "input_text", text: `Dnes je ${today} (Praha).\nCo zjistit: ${request}` }],
+            tools: [{ type: "web_search", user_location: { ...PRAGUE, country: "CZ" } }],
+            maxToolCalls: 8, // the same budget as Claude's: 5 searches and 3 opened pages
+            timeoutMs: 120_000,
+          },
+          signal,
+        );
+      } catch (err) {
+        if (err instanceof OpenAIError) throw new WebSearchError(err.message, err.usd);
+        throw err;
+      }
+    },
+  };
+}
+
 /** Deterministic searcher for tests (MOG_FAKE_MODELS=1): answers from the queue in order and records each request. */
 export const fakeSearch: { answers: (WebAnswer | WebSearchError)[]; requests: { request: string; today: string }[] } = { answers: [], requests: [] };
 
@@ -171,6 +198,7 @@ export function fakeSearcher(): WebSearcher {
   };
 }
 
-export function searcherFor(apiKey: string, fake: boolean): WebSearcher {
-  return fake ? fakeSearcher() : anthropicSearcher(apiKey);
+export function searcherFor(provider: Provider, apiKey: string, fake: boolean): WebSearcher {
+  if (fake) return fakeSearcher();
+  return provider === "anthropic" ? anthropicSearcher(apiKey) : openaiSearcher(apiKey);
 }

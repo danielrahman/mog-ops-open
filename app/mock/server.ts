@@ -6,6 +6,7 @@ import type {
   DayClose, Entry, InputAccepted, InputRequest, Meal, MealItem, MealPatch, Progress, Reminder, Report, Settings,
   SettingsPatch, StreamEvent, ThreadPage, Today, Training, Workout,
 } from '../../spec/api.ts';
+import { inLibrary } from '../../spec/exercises.ts';
 import { DEFAULT_PROFILE, type Profile } from '../../spec/profile.ts';
 import type { IconRequest, Setup } from '../../spec/setup.ts';
 import { mealSugars, sumSugars } from '../../spec/sugars.ts';
@@ -670,7 +671,8 @@ async function route(req: Request, url: URL): Promise<Response> {
     }
   }
 
-  if (path === '/v1/exercise-photos' && m === 'GET') return json(200, {photos: []});
+  if (path === '/v1/exercise-photos' && m === 'GET') return json(200, {photos: [], library: setup.profile.plan.flatMap((d) => d.exercises.map((x) => x.name)).filter((n) => inLibrary(n))});
+  if (path.startsWith('/v1/exercise-art/') && m === 'GET') return new Response(PNG, { headers: { 'content-type': 'image/png', ...CORS } });
   if (path === '/v1/training' && m === 'GET') return json(200, training);
   if (path === '/v1/sets' && m === 'POST') {
     const b = await body<{ requestId?: string; exercise?: string; kg?: number; reps?: number; undo?: string }>(req);

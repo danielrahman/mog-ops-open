@@ -4,6 +4,18 @@ Oprava, nový cvik, lepší kouč, cokoli. Malou věc rovnou pošli jako pull re
 
 *English: issues and pull requests in English are fine. The app itself speaks Czech.*
 
+## Co je kde
+
+| Složka | Obsah |
+| --- | --- |
+| `app/` | aplikace v [Expo Exact](https://github.com/expo/exact) |
+| `server/` | Cloudflare Worker, databáze a kouč |
+| `spec/` | smlouva mezi aplikací a serverem, pravidla hry, cviky |
+| `data/` | recepty, které kouč zná |
+| `testy-app/` | testy knihoven aplikace |
+| `ios-podpis/` | instalace do iPhonu |
+| `zdravi/` | import dat z Apple Zdraví na Macu |
+
 ## Než to pošleš
 
 ```sh

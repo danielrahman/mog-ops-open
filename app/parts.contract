@@ -114,3 +114,32 @@ component ExerciseIcon
         image photo width=(size * 2) height=size flex-shrink=0 object-fit="contain" alt=""
     else if fallback != ""
       image fallback width=size height=size border-radius=9 background-color="drawing.paper" object-fit="contain" alt=""
+
+// How an exercise is done: the person's own picture or the two drawn positions, and the cue.
+component ExerciseGuide
+  props
+    rowId: string
+    photo: string
+    name: string
+    cs: string
+    start: string
+    finish: string
+    technique: string
+    // Shown where the drawing will be.
+    waiting: string
+  view
+    column gap=8 background-color="card.inset" border-radius=10 padding=12 testId=`guide-${rowId}`
+      if cs != ""
+        text cs font="-exact-headline"
+      if photo != ""
+        image photo width="100%" aspect-ratio="2 / 1" object-fit="contain" border-radius=9 background-color="photo.paper" alt=`Výchozí a koncová poloha – ${name}` testId=`personal-${rowId}`
+        text "AI ukázka · orientační provedení" color="ink.soft" font="-exact-caption1"
+      else if start != "" and finish != ""
+        row gap=0 aria-hidden=true border-radius=9 overflow="hidden" background-color="drawing.paper" testId=`drawing-${rowId}`
+          image start flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
+          image finish flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
+        text "Kresba je orientační, řiď se popisem." color="ink.soft" font="-exact-caption1"
+      else if waiting != ""
+        text waiting color="ink.soft" font="-exact-footnote" role="status"
+      if technique != ""
+        text (photo != "" and name == "Romanian Deadlift" ? "Lehce pokrč kolena, posouvej boky dozadu a veď jednoručky u stehen. S rovnými zády se vrať do stoje." : technique) font="-exact-subheadline"

@@ -89,3 +89,23 @@ test "Nonsense cannot be logged"
   expect disabled "tap-save"
   type "tap-reps" "8"
   expect enabled "tap-save"
+
+test "A set of a lift from the big library is logged by a tap"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  tap "tap-lift"
+  type "tap-search" "farmarska"
+  clock data
+  tap "tap-choose-Farmer's Walk"
+  clock data
+  expect text "tap-name" == "Farmer's Walk"
+  tap "tap-save"
+  clock data
+  clock data
+  expect text "tap-name" == "Farmer's Walk"
+  expect tree has "tap-undo"

@@ -31,6 +31,16 @@ test('edits swap, add, remove, change sets and move days without breaking the pl
   expect(run('Z|remove|x', 'nonsense')).toEqual(DEFAULT_PROFILE.plan[0].exercises);
 });
 
+test('a lift from the big library joins the plan with its own sets, muscle and cue', () => {
+  const draft = planDraft(saved, 'gym', 0, ['A|add|Bent Over Barbell Row', 'B|add|Wrist Roller']);
+  const row = draft.days[0].lifts.at(-1)!;
+  expect(row).toMatchObject({ name: 'Bent Over Barbell Row', group: 'back', muscle: 'Záda', dose: '2 × 8-12', preview: '' });
+  expect(row.technique).not.toBe('');
+  expect(row.options.length).toBeGreaterThan(0);
+  expect(draft.days[1].lifts.at(-1)).toMatchObject({ group: 'forearms', muscle: 'Předloktí', dose: '2 × 10-15', options: [] });
+  expect(draft.library).toEqual(['Bent Over Barbell Row', 'Wrist Roller']);
+});
+
 test('an alternative is never a lift the workout already has', () => {
   for (const day of planDraft(saved, 'gym', 0, []).days) {
     const names = day.lifts.map((l) => l.name);

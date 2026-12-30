@@ -1,6 +1,10 @@
 # API klíče
 
-Aplikace potřebuje klíč OpenAI, Anthropic, nebo oba. Vložíš ho v prvním nastavení, později v Mozku.
+Stačí jeden klíč. Vložíš ho v prvním nastavení, později v Mozku.
+
+- **OpenAI** umí všechno.
+- **Anthropic** zvládne kouče, hledání jídla na webu i čtení etiket. Hlasové zprávy, mog ikona a cviky s tebou s ním nefungují.
+- **Oba:** kouči můžeš v Mozku kdykoli přepnout model.
 
 ## Máš předplatné? Vyzvedni si kredit
 

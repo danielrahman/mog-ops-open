@@ -32,7 +32,38 @@ test "Fitko offers a personal demonstration before a workout"
   tap "tab-fitko"
   clock data
   tap "exercise-library"
-  tap "preview-gallery-bench press"
-  expect tree has "guide-gallery-bench press"
-  tap "technique-gallery-bench press"
-  expect tree missing "guide-gallery-bench press"
+  clock data
+  type "finder-search" "bench press"
+  clock data
+  tap "find-Bench Press"
+  expect tree has "guide-found-Bench Press"
+  expect tree has "drawing-found-Bench Press"
+  expect tree missing "choose-Bench Press"
+  tap "find-Bench Press"
+  expect tree missing "guide-found-Bench Press"
+
+test "The big library is searched in Czech and downloads a drawing when an exercise opens"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  tap "exercise-library"
+  clock data
+  expect tree has "finder-more"
+  type "finder-search" "pritahy osy v predklonu nad"
+  clock data
+  expect text "finder-count" == "1 cvik"
+  expect tree missing "drawing-found-Bent Over Barbell Row"
+  tap "find-Bent Over Barbell Row"
+  clock data
+  clock data
+  expect tree has "drawing-found-Bent Over Barbell Row"
+  type "finder-search" "takovy cvik neni"
+  clock data
+  expect text "finder-count" == "Nic takového tu není. Zkus kratší slovo nebo anglický název."
+  type "finder-search" ""
+  tap "finder-group-neck"
+  clock data
+  expect tree missing "finder-more"

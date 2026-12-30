@@ -6,7 +6,7 @@
 // after the set arrived is here, the set is drawn from this queue; the shared id keeps it from being drawn twice.
 import type { Result, Storage, Store } from '../app.contract.d.ts';
 import type { SetRequest, Training } from '../spec/api.ts';
-import { EXERCISES, findExercise } from '../spec/exercises.ts';
+import { EXERCISES, findExercise, inLibrary } from '../spec/exercises.ts';
 import { ApiFailure, OFFLINE, REFUSED_TOKEN, base, getJson, headers, token } from './http.ts';
 import { dateShort, dec, isoWithOffset, plural } from './fmt.ts';
 import { exerciseView } from './exercises.ts';
@@ -151,7 +151,7 @@ export function nextSet(name: string, today: Kg[], last: Kg[], plan: Planned | n
   if (n === 0) {
     const top = Math.max(-1, ...last.map((s) => s.kg));
     if (plan?.kg != null && top >= 0 && plan.kg > top) return { kg: plan.kg, reps: plan.lo };
-    return last[0] ?? { kg: BODYWEIGHT.has(name) ? 0 : 20, reps: plan?.lo ?? 10 };
+    return last[0] ?? { kg: BODYWEIGHT.has(name) || inLibrary(name)?.body ? 0 : 20, reps: plan?.lo ?? 10 };
   }
   const done = today[n - 1];
   return last[n] && last[n - 1].kg === done.kg ? last[n] : done;
@@ -175,7 +175,8 @@ function mergedDay(log: Log | undefined, mine: Op[], day: string) {
   return lifts;
 }
 
-export async function tapLog(storage: Storage, server: string, now: number, offsetMin: number): Promise<TapLogView> {
+/** `extra` is a lift picked from the whole library; it joins the list although nothing plans or remembers it. */
+export async function tapLog(storage: Storage, server: string, now: number, offsetMin: number, extra = ''): Promise<TapLogView> {
   const body = await cached(storage, server);
   const mine = (await queue(storage)).filter((o) => o.server === server);
   const day = logicalDay(now, offsetMin);
@@ -218,6 +219,7 @@ export async function tapLog(storage: Storage, server: string, now: number, offs
   group('Dnes zapsané', today.keys());
   group(plan ? `Plán · ${plan.title}` : '', targets.keys());
   group('Naposledy', recent.keys());
+  if ((findExercise(extra)?.step ?? 0) > 0) group('Z knihovny', [extra]);
   group('Všechny cviky', EXERCISES.filter((e) => e.step > 0).map((e) => e.name));
   // Stay with the lift in progress; otherwise start with the plan's first one.
   const latest = [...mine].reverse().find((o) => !o.undo && o.dayKey === day && today.has(o.exercise))?.exercise ?? [...today.keys()].at(-1);

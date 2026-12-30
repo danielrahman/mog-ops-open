@@ -76,7 +76,8 @@ Chips with `open` name app routes: `/jidlo/<mealId>` opens the meal detail, `/ko
 ## Training
 
 - `GET /v1/workouts/:id` returns the selected workout with its current sets, effort and comparisons against earlier sessions. The coach link `/fitko/:id` stays valid after a newer workout is logged. An unknown ID returns 404.
-- Authenticated `GET /v1/exercise-photos` returns `{photos:[{name,id}]}` with completed pairs, newest requests first. Download the JPEG via authenticated `GET /v1/media/:id`. A training change event refreshes the index. The app keeps the built-in guide while waiting.
+- Authenticated `GET /v1/exercise-photos` returns `{photos:[{name,id}], library:[name]}`: completed pairs, newest requests first, and the big library's lifts in the plan or the last 30 workouts, whose drawings the app then downloads. Download the JPEG via authenticated `GET /v1/media/:id`. A training change event refreshes the index. The app keeps the built-in guide while waiting.
+- Authenticated `GET /v1/exercise-art/:id/:pose` returns the PNG drawing of an exercise from `library.ts`, pose 0 or 1. The server fetches it once from the pinned Fud AI release, checks its SHA-256 and keeps it in R2. An exercise without a drawing gets 404.
 - Authenticated `POST /v1/exercise-photos` with `{name}` requests a catalogue or previously logged exercise and returns `{status}` (bundled, queued, pending or ready). The coach's `request_exercise_photo` also accepts new exercise names before the first set. Logging and renaming queue missing illustrations automatically. No workout is created by a photo request.
 
 - `GET /v1/training`: next planned workout, the latest logged one with previous values and badges, short history, the coach's note for next time.
@@ -103,7 +104,7 @@ Open days may include `today.foodPlan`. Recommendations are computed at read tim
 - The read-only `coachTools` list in settings shows the registered tool names without starting a conversation or changing the diary.
 - `DELETE /v1/memory/:id`: forget one remembered fact.
 - `GET /v1/reminders`: upcoming one-shot reminders for the next 24 hours, at most 3 a day. The app schedules them as local notifications and refetches after `changed: ['reminders']`.
-- `GET /v1/export/:dayKey`: the day as Markdown for the `denik/` folder (read-only copy, written by a local script).
+- `GET /v1/export/:dayKey`: the day as Markdown, for reading elsewhere or in any AI (`docs/data.md`). A local script saves it to `denik/`.
 
 ## Privacy
 

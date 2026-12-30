@@ -1,6 +1,7 @@
 // Who the app is for: targets, the goal and the training plan. The setup writes it, the server keeps it and everything
 // else (the coach's prompt, the missions, the meal plan, Fitko) reads it. Pure data and pure functions.
-import { findExercise } from './exercises.ts';
+import { findExercise, inLibrary } from './exercises.ts';
+import { GROUPS, type Group } from './library.ts';
 import { TARGETS } from './game.ts';
 
 export type Goal = 'cut' | 'keep' | 'gain';
@@ -103,7 +104,26 @@ for (const [muscle, sets] of Object.entries(BY_MUSCLE) as [Muscle, Record<Gear, 
   for (const names of Object.values(sets)) for (const name of names) MUSCLE_OF.set(name, muscle);
 }
 
-export const muscleOf = (name: string): Muscle | null => MUSCLE_OF.get(findExercise(name)?.name ?? name) ?? null;
+export const muscleOf = (name: string): Muscle | null => {
+  const group = groupOf(name);
+  return group && group in MUSCLES ? (group as Muscle) : null;
+};
+
+/** What an exercise trains, also for the library's groups that are not a plan's muscle. */
+export const groupOf = (name: string): Group | null => MUSCLE_OF.get(findExercise(name)?.name ?? name) ?? inLibrary(name)?.group ?? null;
+export const groupLabel = (name: string): string => {
+  const group = groupOf(name);
+  return group ? GROUPS[group] : 'Vlastní cvik';
+};
+
+/** The least equipment one of the 75 or a library exercise needs. */
+export function gearOf(name: string): Gear {
+  const own = inLibrary(name);
+  if (own) return own.tool === 'body' ? 'bodyweight' : own.tool === 'dumbbell' ? 'dumbbells' : 'gym';
+  const canonical = findExercise(name)?.name ?? name;
+  return (['bodyweight', 'dumbbells'] as const).find((g) => Object.values(BY_MUSCLE).some((sets) => sets[g].includes(canonical))) ?? 'gym';
+}
+export const fitsGear = (name: string, gear: Gear): boolean => WITH[gear].includes(gearOf(name));
 
 const WITH: Record<Gear, Gear[]> = { gym: ['gym', 'dumbbells', 'bodyweight'], dumbbells: ['dumbbells', 'bodyweight'], bodyweight: ['bodyweight'] };
 
@@ -112,15 +132,15 @@ export const liftsFor = (muscle: Muscle, gear: Gear): string[] => WITH[gear].fla
 
 // ---------- plans ----------
 
-const RANGE: Partial<Record<Muscle, [number, number]>> = {
-  shoulders: [8, 12], rear: [12, 20], biceps: [10, 15], triceps: [10, 15], calves: [10, 15], core: [10, 15],
+const RANGE: Partial<Record<Group, [number, number]>> = {
+  shoulders: [8, 12], rear: [12, 20], biceps: [10, 15], triceps: [10, 15], calves: [10, 15], core: [10, 15], forearms: [10, 15], neck: [10, 15],
 };
 const RAISE = new Set(['Lateral Raise', 'Machine Lateral Raise', 'Cable Lateral Raise']);
 
 /** Sets and repetitions a lift starts with. */
 export function dose(name: string, sets = 2): PlanExercise {
   const def = findExercise(name);
-  const muscle = muscleOf(name);
+  const muscle = groupOf(name);
   const [lo, hi] = RAISE.has(name) ? [12, 20] : def?.body && muscle !== 'back' ? [8, 20] : def?.body ? [5, 12] : (muscle && RANGE[muscle]) ?? [8, 12];
   return { name: def?.name ?? name, sets, lo, hi };
 }

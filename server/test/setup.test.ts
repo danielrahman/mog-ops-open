@@ -249,7 +249,7 @@ describe("mog icon", () => {
     expect((await api<Setup>("DELETE", "/v1/icon")).json.icon.state).toBe("none");
     for (const id of [icon, photos[0].id]) expect(await exists(id)).toBe(false);
     expect(await env.MEDIA.head(colorKey(icon))).toBeNull();
-    expect((await api("GET", "/v1/exercise-photos")).json).toEqual({ photos: [] });
+    expect((await api("GET", "/v1/exercise-photos")).json).toEqual({ photos: [], library: [] });
   });
 
   it("lets the coach log a lift without buying a picture when they are off", async () => {

@@ -1,4 +1,7 @@
-import { EXERCISES, exerciseKey, findExercise } from '../spec/exercises.ts';
+import type { Result } from '../app.contract.d.ts';
+import { EXERCISES, exerciseKey, findExercise, inLibrary } from '../spec/exercises.ts';
+import { GROUPS, LIBRARY, TOOLS } from '../spec/library.ts';
+import { fitsGear, gearOf, groupLabel, groupOf, type Gear } from '../spec/profile.ts';
 
 // The illustrated pair (assets/cviky/<stem>.png and <stem>-2.png) and a short cue for each exercise. A blank stem means
 // the set has no matching apparatus or motion.
@@ -82,7 +85,7 @@ const guides: Record<string, [stem: string, cue: string]> = {
 
 export function exerciseView(raw: string) {
   const match = findExercise(raw);
-  const [stem, technique] = (match && guides[match.name]) ?? ['', ''];
+  const [stem, technique] = (match && guides[match.name]) ?? ['', inLibrary(raw)?.cue ?? ''];
   const path = stem && `assets/cviky/${stem}`;
   return {
     photoKey: exerciseKey(match?.name ?? raw),
@@ -95,5 +98,60 @@ export function exerciseView(raw: string) {
   };
 }
 
-/** Every exercise with a cue, for the library in Fitko. */
+/** The 75 exercises whose pictures the app carries. */
 export const guideNames = (): string[] => EXERCISES.map((e) => e.name).filter((name) => guides[name]).sort();
+
+// ---------- the whole library ----------
+
+type Found = Result<'searchExercises'>;
+interface Entry { name: string; group: string; tool: string; timed: boolean; text: string }
+
+const fold = (text: string) => exerciseKey(text);
+let entries: Entry[] | null = null;
+
+/** The 75 first, then the library by its Czech names. Built when somebody first searches. */
+function all(): Entry[] {
+  if (entries) return entries;
+  const own = guideNames().map((name) => findExercise(name)!);
+  const hand = { bodyweight: TOOLS.body, dumbbells: TOOLS.dumbbell, gym: '' };
+  entries = [
+    ...own.map((e) => ({ e, group: groupOf(e.name) ?? 'cardio', tool: hand[gearOf(e.name)] })),
+    ...LIBRARY.map((e) => ({ e, group: e.group as string, tool: TOOLS[e.tool] })),
+  ].map(({ e, group, tool }) => ({
+    name: e.name, group, tool, timed: e.step === 0,
+    // Czech name first: where a word stands decides the order.
+    text: [e.cs, e.name, e.full, ...e.aliases, tool].map(fold).join(' | '),
+  }));
+  return entries;
+}
+
+/** Lower is better: the name starts with the words, a word does, or they are somewhere inside. */
+function rank(text: string, words: string[]): number {
+  if (text.startsWith(words.join(' '))) return 0;
+  return words.every((w) => text.startsWith(w) || text.includes(` ${w}`)) ? 1 : 2;
+}
+
+/**
+ * Exercises by words, muscle and equipment. `plan` leaves out what is not counted in repetitions, `skip` what is already
+ * there, and `first` (pictures of the person, also of lifts nobody listed) goes on top.
+ */
+export function searchExercises(query: string, group: string, gear: string, plan: boolean, skip: readonly string[], first: readonly string[], limit: number): Found {
+  const words = fold(query).split(' ').filter(Boolean);
+  const pinned = new Set(first);
+  const known = new Set(all().map((e) => e.name));
+  const extra = first.filter((n) => !known.has(n)).map((name): Entry => ({ name, group: '', tool: '', timed: false, text: fold(name) }));
+  const hits = [...extra, ...all()].filter((e) =>
+    (group === '' || e.group === group) && !(plan && e.timed) && !skip.includes(e.name)
+    && (gear === '' || fitsGear(e.name, gear as Gear)) && words.every((w) => e.text.includes(w)));
+  const order = hits.map((e, at) => ({ e, at, by: (pinned.has(e.name) ? 0 : 10) + (words.length ? rank(e.text, words) : 0) }));
+  order.sort((a, b) => a.by - b.by || a.at - b.at);
+  const groups = Object.entries(GROUPS).filter(([id]) => !plan || (id !== 'cardio' && id !== 'stretch')).map(([id, label]) => ({ id, label }));
+  return {
+    groups: [{ id: 'vse', label: 'Vše' }, ...groups],
+    total: hits.length,
+    rows: order.slice(0, limit).map(({ e }) => {
+      const v = exerciseView(e.name);
+      return { ...v, cs: v.cs || v.name, meta: [groupLabel(e.name), e.tool].filter(Boolean).join(' · '), drawn: v.preview !== '' || (inLibrary(e.name)?.art ?? false) };
+    }),
+  };
+}

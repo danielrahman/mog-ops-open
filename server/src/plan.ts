@@ -20,7 +20,8 @@ export function canonicalExercise(name: string): string {
 }
 
 export function exerciseDef(name: string): ExerciseDef | undefined {
-  return EXERCISES.find((x) => x.name === name);
+  const hit = findExercise(name);
+  return hit?.name === name ? hit : undefined;
 }
 
 export const trainingWeekdays = (plan: PlanDay[]): Set<number> => new Set(plan.map((d) => d.weekday));

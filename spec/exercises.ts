@@ -1,4 +1,7 @@
-// Shared by the training API and Exact, including older Czech workout names.
+// Shared by the training API and Exact, including older Czech workout names. These 75 have their own pictures and cues in
+// the app and make up the plans; the rest of the library is in library.ts.
+import { LIBRARY, type LibraryExercise } from './library.ts';
+
 export interface ExerciseDef {
   name: string; // short canonical English name used in logs, badges and the app
   full: string; // longer English name
@@ -100,7 +103,31 @@ for (const exercise of EXERCISES) {
   }
 }
 
+// The library is read on the first name the 75 do not know. Names go before Czech names and those before aliases, and
+// nothing takes a name that is already used.
+let library: Map<string, LibraryExercise> | null = null;
+function libraryNames(): Map<string, LibraryExercise> {
+  if (library) return library;
+  library = new Map();
+  for (const names of [(e: LibraryExercise) => [e.name], (e: LibraryExercise) => [e.cs], (e: LibraryExercise) => e.aliases]) {
+    for (const exercise of LIBRARY) {
+      for (const name of names(exercise)) {
+        const key = exerciseKey(name);
+        if (!byName.has(key) && !library.has(key)) library.set(key, exercise);
+      }
+    }
+  }
+  return library;
+}
+
 // Match whole names. Equipment and grip variants can have different loads and illustrations.
 export function findExercise(name: string): ExerciseDef | undefined {
-  return byName.get(exerciseKey(name));
+  const key = exerciseKey(name);
+  return byName.get(key) ?? libraryNames().get(key);
+}
+
+/** The library's own record, or nothing for one of the 75 and for unknown names. */
+export function inLibrary(name: string): LibraryExercise | undefined {
+  const key = exerciseKey(name);
+  return byName.has(key) ? undefined : libraryNames().get(key);
 }

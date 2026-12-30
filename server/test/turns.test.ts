@@ -172,10 +172,11 @@ function lastToolResult(context: Context): { text: string; isError: boolean } {
   return { text: last.content.map((c) => c.text ?? "").join(""), isError: last.isError };
 }
 
-async function anthropicUsd(): Promise<number | undefined> {
+async function providerUsd(provider: "anthropic" | "openai"): Promise<number | undefined> {
   const settings = await api<Settings>("GET", "/v1/settings");
-  return settings.json.usage.byProvider.find((p) => p.provider === "anthropic")?.usd;
+  return settings.json.usage.byProvider.find((p) => p.provider === provider)?.usd;
 }
+const anthropicUsd = () => providerUsd("anthropic");
 
 describe("web search", () => {
   const request = "Kolkovna Olympia, Praha: předkrm s tatarákem, gramáž a přílohy";

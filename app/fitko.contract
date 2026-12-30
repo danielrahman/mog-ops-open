@@ -1,11 +1,12 @@
 // Open today's plan before training. A newly logged workout switches back to its sets.
-use Time, PhotoGuide, MediaFile, pathOf, TrainingView, TapLogView, Tapped, WorkoutView, LiftRow, PlanRow, Reply, badgeBg, badgeInk from "./shapes.contract"
+use Time, MediaFile, FoundExercises, pathOf, drawn, TrainingView, TapLogView, Tapped, WorkoutView, LiftRow, PlanRow, Reply, badgeBg, badgeInk from "./shapes.contract"
 use SetLogger from "./serie.contract"
-use Tag, Card, ExpandIcon, ExerciseIcon from "./parts.contract"
+use Tag, Card, ExpandIcon, ExerciseIcon, ExerciseGuide from "./parts.contract"
+use ExerciseFinder from "./cviky.contract"
 
 component FitkoScreen
   props
-    library: PhotoGuide[]
+    mine: string[]
     portraits: MediaFile[]
     server: string
     shown: bool
@@ -33,7 +34,12 @@ component FitkoScreen
   state pickedLift = ""
   state pickedDay = ""
   state restNow = 0
-  resource taps = loadTapLog(server, round(time.epochAtZero + asOf), time.utcOffset) with training.stamp when server != "" as shape TapLogView else empty()
+  resource taps = loadTapLog(server, round(time.epochAtZero + asOf), time.utcOffset, pickedLift) with training.stamp when server != "" as shape TapLogView else empty()
+  // What the tap list does not have, from the big library.
+  state liftQuery = ""
+  resource more = searchExercises(liftQuery, "", "", true, taps.lifts.map(l => l.name), mine, 20) when liftQuery.trim().length > 1 as shape FoundExercises else empty()
+  action searchLift(v: string)
+    liftQuery = v
   mutation tapped as shape Tapped refreshes taps then afterTap
   mutation undone as shape Tapped refreshes taps then sendTaps
   mutation tapsSent as shape Tapped refreshes taps
@@ -110,7 +116,7 @@ component FitkoScreen
       column padding="4px 16px 112px" gap=16
         if taps.loaded and taps.server == server
           for l in taps.lifts.filter(x => x.name == liftName) key="lift"
-            SetLogger(portraits=portraits, lift=l, lifts=taps.lifts, waiting=taps.waiting, busy=(pending(tapped) or pending(undone)), error=tapError,
+            SetLogger(portraits=portraits, lift=l, lifts=taps.lifts, query=liftQuery, more=(liftQuery.trim().length > 1 ? more.rows : []), search=searchLift, waiting=taps.waiting, busy=(pending(tapped) or pending(undone)), error=tapError,
               restLeft=restLeft, resting=(restUntil > 0), restSec=restSec, canAlert=(notify == "prompt"),
               log=logSet, undo=undoSet, pick=pickLift, stopRest=stopRest, changeRest=changeRest, alert=allowNotifications)
         if not ready
@@ -184,18 +190,13 @@ component FitkoScreen
                 text training.noteTitle font="-exact-headline"
               if training.noteBody != ""
                 text training.noteBody color="ink.soft"
-          if library.length > 0
-            Card()
-              button appearance="none" press=toggleLibrary aria-expanded=libraryOpen min-height=44 width="100%" text-align="left" testId="exercise-library"
-                row gap=8 align-items="center" width="100%"
-                  text "Ukázky cviků" font="-exact-headline" color="ink" flex=1
-                  text library.length.toString() font="-exact-subheadline" color="ink.soft"
-                  ExpandIcon(expanded=libraryOpen)
-              if libraryOpen
-                text "Chybí ti cvik? Napiš Kouči třeba „Ukaž mi Face Pull“." font="-exact-footnote" color="ink.soft"
-                for g in library key=g.photoKey
-                  ExerciseRow(rowId=`gallery-${g.photoKey}`, photo=pathOf(portraits, g.photoKey), name=g.name, cs=g.cs, preview=g.preview, thumb=g.thumb, finish=g.finish, technique=g.technique)
-                    text g.name font-weight=600 flex=1 min-width=0
+          Card()
+            button appearance="none" press=toggleLibrary aria-expanded=libraryOpen min-height=44 width="100%" text-align="left" testId="exercise-library"
+              row gap=8 align-items="center" width="100%"
+                text "Knihovna cviků" font="-exact-headline" color="ink" flex=1
+                ExpandIcon(expanded=libraryOpen)
+            if libraryOpen
+              ExerciseFinder(server=server, portraits=portraits, mine=mine, plan=false, gear="", taken=[], start="", verb="", choose=pickLift)
           if training.history.length > 0
             Card()
               text "Historie" font="-exact-headline" role="heading" aria-level=2
@@ -262,7 +263,7 @@ component WorkoutLifts
   view
     column gap=12
       for l in lifts key=l.name
-        ExerciseRow(rowId=`${prefix}lift-${l.name}`, photo=pathOf(portraits, l.photoKey), name=l.name, cs=l.cs, preview=l.preview, thumb=l.thumb, finish=l.finish, technique=l.technique)
+        ExerciseRow(rowId=`${prefix}lift-${l.name}`, photo=pathOf(portraits, l.photoKey), name=l.name, cs=l.cs, preview=drawn(portraits, l.photoKey, 0, l.preview), finish=drawn(portraits, l.photoKey, 1, l.finish), technique=l.technique)
           column flex=1 min-width=0 gap=3
             row gap=6 align-items="center" flex-wrap="wrap"
               text l.name font-weight=600 flex="1 1 9rem" min-width=0
@@ -281,7 +282,6 @@ component ExerciseRow
     name: string
     cs: string
     preview: string
-    thumb: string
     finish: string
     technique: string
   slot
@@ -300,18 +300,7 @@ component ExerciseRow
             width=44 height=44 margin-right=-9 display="flex" align-items="center" justify-content="center"
             ExpandIcon(expanded=expanded)
       if expanded and (technique != "" or photo != "")
-        column gap=8 background-color="card.inset" border-radius=10 padding=12 testId=`guide-${rowId}`
-          if cs != ""
-            text cs font="-exact-headline"
-          if photo != ""
-            image photo width="100%" aspect-ratio="2 / 1" object-fit="contain" border-radius=9 background-color="photo.paper" alt=`Výchozí a koncová poloha – ${name}` testId=`personal-${rowId}`
-            text "AI ukázka · orientační provedení" color="ink.soft" font="-exact-caption1"
-          else if thumb != "" and finish != ""
-            row gap=0 aria-hidden=true border-radius=9 overflow="hidden" background-color="drawing.paper"
-              image thumb flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
-              image finish flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
-          if technique != ""
-            text (photo != "" and name == "Romanian Deadlift" ? "Lehce pokrč kolena, posouvej boky dozadu a veď jednoručky u stehen. S rovnými zády se vrať do stoje." : technique) font="-exact-subheadline"
+        ExerciseGuide(rowId=rowId, photo=photo, name=name, cs=cs, start=preview, finish=finish, technique=technique, waiting="")
 
 component PlanList
   props
@@ -323,7 +312,7 @@ component PlanList
       if hint != ""
         text hint color="ink.soft" font="-exact-subheadline" testId="plan-hint"
       for p in plan key=p.name
-        ExerciseRow(rowId=`plan-${p.name}`, photo=pathOf(portraits, p.photoKey), name=p.name, cs=p.cs, preview=p.preview, thumb=p.thumb, finish=p.finish, technique=p.technique)
+        ExerciseRow(rowId=`plan-${p.name}`, photo=pathOf(portraits, p.photoKey), name=p.name, cs=p.cs, preview=drawn(portraits, p.photoKey, 0, p.preview), finish=drawn(portraits, p.photoKey, 1, p.finish), technique=p.technique)
           column flex=1 min-width=0 gap=3
             row gap=6 align-items="baseline" flex-wrap="wrap"
               text p.name font-weight=600 flex="1 1 9rem" min-width=0

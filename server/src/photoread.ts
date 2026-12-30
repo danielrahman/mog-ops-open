@@ -2,10 +2,12 @@
 // (IMAGE_LIMITS in mog.ts: a transcript row holds at most 2 MB), and its provider may shrink it again, so small print
 // such as a nutrition table can be unreadable. The read_photo tool sends the stored photo (the app sends at most
 // 2048 px) with the coach's question to Claude Opus 5.5, which takes up to 2576 px and 4784 visual tokens without
-// shrinking: a 1536x2048 photo arrives whole. The message carries small previews
-// and full quality comes on demand. pi-images cannot crop, so instead of a cut-out going back to the coach, the whole photo goes
+// shrinking: a 1536x2048 photo arrives whole. With only an OpenAI key it goes to GPT with detail "original", which does
+// not shrink it either. The message carries small previews and full quality comes on demand. pi-images cannot crop, so instead of a cut-out going back to the coach, the whole photo goes
 // to a model that sees it at native size, and the coach gets text.
 import Anthropic from "@anthropic-ai/sdk";
+import type { Provider } from "../../spec/api";
+import { askOpenAI, OpenAIError } from "./openai";
 import { price, reason } from "./websearch";
 
 export type PhotoImage = { data: string; mimeType: string };
@@ -85,6 +87,33 @@ export function anthropicPhotoReader(apiKey: string): PhotoReader {
   };
 }
 
+export function openaiPhotoReader(apiKey: string): PhotoReader {
+  return {
+    async read(image, question, signal) {
+      if (!MEDIA_TYPES.has(image.mimeType)) throw new PhotoReadError(`formát ${image.mimeType} GPT nepřečte`);
+      try {
+        const { text, usd } = await askOpenAI(
+          apiKey,
+          "read_photo",
+          {
+            instructions: PROMPT,
+            content: [
+              { type: "input_image", image_url: `data:${image.mimeType};base64,${image.data}`, detail: "original" },
+              { type: "input_text", text: `Otázka kouče: ${question}` },
+            ],
+            timeoutMs: 60_000,
+          },
+          signal,
+        );
+        return { text, usd };
+      } catch (err) {
+        if (err instanceof OpenAIError) throw new PhotoReadError(err.message, err.usd);
+        throw err;
+      }
+    },
+  };
+}
+
 /** Deterministic reader for tests (MOG_FAKE_MODELS=1): answers from the queue in order and records each request. */
 export const fakePhotoRead: { answers: (PhotoAnswer | PhotoReadError)[]; requests: { question: string; mimeType: string }[] } = {
   answers: [],
@@ -103,6 +132,7 @@ export function fakePhotoReader(): PhotoReader {
   };
 }
 
-export function photoReaderFor(apiKey: string, fake: boolean): PhotoReader {
-  return fake ? fakePhotoReader() : anthropicPhotoReader(apiKey);
+export function photoReaderFor(provider: Provider, apiKey: string, fake: boolean): PhotoReader {
+  if (fake) return fakePhotoReader();
+  return provider === "anthropic" ? anthropicPhotoReader(apiKey) : openaiPhotoReader(apiKey);
 }

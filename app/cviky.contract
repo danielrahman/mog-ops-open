@@ -1,0 +1,86 @@
+// Finding an exercise in the whole library: in Fitko to look at it, in the setup to put it in the plan. Rows come from
+// the phone (app/lib/exercises.ts); the drawn pictures of the big library are downloaded when a row opens.
+use MediaFile, FoundExercises, ArtFiles, pathOf, drawn from "./shapes.contract"
+use ExerciseIcon, ExerciseGuide, ExpandIcon from "./parts.contract"
+
+component ExerciseFinder
+  props
+    server: string
+    portraits: MediaFile[]
+    // Pictures of the person go first.
+    mine: string[]
+    // For a plan: only what is counted in repetitions, nothing it already has, and at first only what the equipment allows.
+    plan: bool
+    gear: string
+    taken: string[]
+    start: string
+    // The button of an open exercise; without a label the library is only for looking.
+    verb: string
+    choose: action
+  state query = ""
+  state picked = ""
+  state everything = false
+  state opened = ""
+  state limit = 30
+  derive group = picked != "" ? picked : start != "" ? start : "vse"
+  derive limited = gear == "dumbbells" or gear == "bodyweight"
+  resource found = searchExercises(query, group == "vse" ? "" : group, limited and not everything ? gear : "", plan, taken, mine, limit) as shape FoundExercises else empty()
+  resource art = exerciseArt(server, opened == "" ? [] : [opened]) as shape ArtFiles else empty()
+  derive files = portraits.concat(art.files)
+  action search(v: string)
+    query = v
+    opened = ""
+    limit = 30
+  action pickGroup(id: string)
+    picked = id
+    opened = ""
+    limit = 30
+  action switchGear(v: bool)
+    everything = not v
+    opened = ""
+    limit = 30
+  action open(name: string)
+    opened = opened == name ? "" : name
+  action more
+    limit = limit + 30
+  view
+    column gap=10 testId="finder"
+      input value=query input=search placeholder="Hledat česky nebo anglicky" aria-label="Hledat cvik" autocorrect="off" enterkeyhint="search" height=44 width="100%" box-sizing="border-box"
+        padding="0 12px" border-radius=10 background-color="well" color="ink" testId="finder-search"
+      row overflow-x="auto" gap=8 role="radiogroup" appearance="none" aria-label="Partie" padding-bottom=4
+        for g in found.groups key=g.id
+          button role="radio" aria-checked=(g.id == group) press=pickGroup(g.id) appearance="none" min-height=40 padding="0 14px" border-radius=20 flex-shrink=0
+            background-color=(g.id == group ? "ink" : "well") testId=`finder-group-${g.id}`
+            text g.label white-space="nowrap" font="-exact-subheadline" font-weight=600 color=(g.id == group ? "card" : "ink")
+      if limited
+        row gap=12 align-items="center" min-height=44
+          text "Jen s tím, co mám po ruce" flex=1 id="finder-gear-label" font="-exact-subheadline"
+          input type="checkbox" switch checked=(not everything) change=switchGear aria-labelledby="finder-gear-label" testId="finder-gear"
+      text (found.total == 0 ? "Nic takového tu není. Zkus kratší slovo nebo anglický název." : found.total == 1 ? "1 cvik" : found.total < 5 ? `${found.total} cviky` : `${found.total} cviků`)
+        font="-exact-footnote" color="ink.soft" role="status" font-variant-numeric="tabular-nums" testId="finder-count"
+      column
+        for e in found.rows key=e.name
+          column border-top="1px solid hairline" testId=`found-${e.name}`
+            button appearance="none" press=open(e.name) aria-expanded=(opened == e.name) width="100%" min-height=60 text-align="left" testId=`find-${e.name}`
+              row gap=10 align-items="center" width="100%" color="ink" padding="6px 0" box-sizing="border-box"
+                if pathOf(portraits, e.photoKey) != "" or e.preview != ""
+                  ExerciseIcon(photo=pathOf(portraits, e.photoKey), fallback=e.preview, size=48)
+                else
+                  view width=48 height=48 border-radius=9 background-color="well" flex-shrink=0 display="flex" align-items="center" justify-content="center"
+                    image "symbol:activity" color="graphic" font-size=20
+                column flex=1 min-width=0 gap=1
+                  text e.cs font-weight=600
+                  if e.name.toLowerCase() != e.cs.toLowerCase()
+                    text e.name font="-exact-footnote" color="ink.soft"
+                  text e.meta font="-exact-caption1" color="ink.soft"
+                ExpandIcon(expanded=(opened == e.name))
+            if opened == e.name
+              column gap=10 padding-bottom=12
+                ExerciseGuide(rowId=`found-${e.name}`, photo=pathOf(portraits, e.photoKey), name=e.name, cs="", start=drawn(files, e.photoKey, 0, e.preview), finish=drawn(files, e.photoKey, 1, e.finish),
+                  technique=e.technique, waiting=(not e.drawn or e.preview != "" ? "" : art.missing > 0 ? "Obrázek se nepodařilo stáhnout. Zkus to znovu později." : "Stahuju obrázek…"))
+                if verb != ""
+                  button press=choose(e.name) buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 width="100%" testId=`choose-${e.name}`
+                    text verb font-weight=600
+      if found.total > found.rows.length
+        button press=more buttonStyle="bordered" min-height=44 width="100%" testId="finder-more"
+          text `Ukázat další (zbývá ${found.total - found.rows.length})`

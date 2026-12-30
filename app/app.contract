@@ -9,7 +9,7 @@ use takePhotoWithCameraApp, Photo from "@exact/camera"
 use showNotification, closeNotification, notificationStatus, requestNotificationPermission, NotificationStatus from "@exact/notifications"
 use backgroundFetchStatus, backgroundfetchsuccess, backgroundfetchfail, backgroundfetchabort, BackgroundFetchStatus, BackgroundFetchRegistration from "@exact/background-transfer"
 use healthStatus, requestHealthAuthorization, HealthStatus from "@exact/health"
-use Visibility, Activity, Time, Defaults, Reply, MealChange, Joined, Feed, Outbox, Queued, MediaFile, ExerciseGallery, StagedPhoto, Bubble, ChipView, SettingsView, SetupView, ReminderView, Transcribed from "./shapes.contract"
+use Visibility, Activity, Time, Defaults, Reply, MealChange, Joined, Feed, Outbox, Queued, MediaFile, ExerciseGallery, ArtFiles, StagedPhoto, Bubble, ChipView, SettingsView, SetupView, ReminderView, Transcribed from "./shapes.contract"
 use ChatComposer from "./chat/composer.contract"
 use Spojeni from "./spojeni.contract"
 use DnesScreen from "./dnes.contract"
@@ -131,7 +131,9 @@ component App
   derive face = setupReady and setup.iconId != "" and iconFile.id == setup.iconId ? iconFile.path : ""
   resource reminders = loadReminders(server) with feed.revReminders when server != "" as shape ReminderView[] else empty()
   resource gallery = exerciseGallery(server) with feed.revTraining, attempt when server != "" as shape ExerciseGallery else empty()
-  derive portraits = gallery.server == server ? gallery.photos : []
+  // Drawings of the big library's lifts that the person has in the plan or in the diary.
+  resource galleryArt = exerciseArt(server, gallery.library) when server != "" and gallery.server == server as shape ArtFiles else empty()
+  derive portraits = gallery.server == server ? gallery.photos.concat(galleryArt.files) : []
   derive chatMedia = feedOk ? feed.mediaIds : []
   resource media = mediaPath(server, id) for id in chatMedia as shape MediaFile
   resource voice = mediaPath(server, playingId) when server != "" and playingId != "" as shape MediaFile else empty()
@@ -607,7 +609,7 @@ component App
                 if e.name == "fitko"
                   column navigationKey=`${e.id}` navigationScroll="fitko-scroll" position="absolute" inset=0
                     display="flex" flex-direction="column" background-color="page"
-                    FitkoScreen(library=(gallery.server == server ? gallery.library : []), portraits=portraits, server=server, shown=(nav.tab == "fitko"), rev=feed.revTraining, openWorkout=openWorkout,
+                    FitkoScreen(mine=(gallery.server == server ? gallery.mine : []), portraits=portraits, server=server, shown=(nav.tab == "fitko"), rev=feed.revTraining, openWorkout=openWorkout,
                       restSec=restSec, restUntil=restUntil, startRest=startRest, setRest=setRest, changeRest=changeRest,
                       notify=notify.state, allowNotifications=allowNotifications)
                     ChatComposer(id="fitko", active=(nav.tab == "fitko"), draft=draft, placeholder="Napiš koučovi",

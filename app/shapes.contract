@@ -154,7 +154,19 @@ shape Queued
   sent: number
   waiting: number
 
-shape PhotoGuide
+// Names of the exercises with a picture of the person, and of those from the big library that the person trains.
+shape ExerciseGallery
+  mine: string[]
+  library: string[]
+  server: string
+  photos: MediaFile[]
+
+// The big library's drawn positions, "<photoKey>/0" and "<photoKey>/1".
+shape ArtFiles
+  files: MediaFile[]
+  missing: number
+
+shape FoundExercise
   name: string
   photoKey: string
   cs: string
@@ -162,11 +174,17 @@ shape PhotoGuide
   thumb: string
   finish: string
   technique: string
+  meta: string
+  drawn: bool
 
-shape ExerciseGallery
-  library: PhotoGuide[]
-  server: string
-  photos: MediaFile[]
+shape ExerciseGroup
+  id: string
+  label: string
+
+shape FoundExercises
+  groups: ExerciseGroup[]
+  total: number
+  rows: FoundExercise[]
 
 shape MediaFile
   id: string
@@ -578,7 +596,10 @@ shape LiftGroup
 
 shape DraftLift
   name: string
+  photoKey: string
   cs: string
+  // The library's group, for finding a similar lift.
+  group: string
   muscle: string
   dose: string
   sets: number
@@ -601,6 +622,8 @@ shape PlanDraft
   json: string
   count: number
   summary: string
+  // Lifts from the big library, whose pictures have to be downloaded.
+  library: string[]
   days: DraftDay[]
 
 // ---------- helpers ----------
@@ -611,6 +634,8 @@ fn confidenceInk(c: string): string = c == "high" ? "done.ink" : c == "low" ? "f
 fn badgeBg(kind: string): string = kind == "record" ? "fire.bg" : kind == "down" ? "card.inset" : kind == "same" ? "card.inset" : "done.bg"
 fn badgeInk(kind: string): string = kind == "record" ? "fire.ink" : kind == "down" ? "ink.soft" : kind == "same" ? "ink.soft" : "done.ink"
 
+// A drawn position: from the app, or downloaded for the big library.
+fn drawn(files: MediaFile[], key: string, pose: number, bundled: string): string = bundled != "" ? bundled : pathOf(files, `${key}/${pose}`)
 fn pathOf(files: MediaFile[], id: string): string = match first(files.filter(f => f.id == id)) { case some(f) => f.path, case none => "" }
 
 shape Visibility

@@ -1,3 +1,4 @@
+import { exerciseKey } from './spec/exercises.ts';
 // The outbox (app/lib/outbox.ts) on an in-memory disk and a fake fetch. Run it with ./spust.sh,
 // which lays app/lib, spec and a stub of the native transfer module out beside this file.
 import { test, expect, beforeEach } from 'bun:test';
@@ -354,7 +355,6 @@ test('standalone voice still sends one audio file and no photos', async () => {
 
 test('personal demos load once per server and still work when one file is missing', async () => {
   const { exerciseGallery } = await import('./lib/outbox.ts');
-  const { guideNames } = await import('./lib/exercises.ts');
   const ready = 'm_00000000-0000-4000-8000-000000000001';
   const missing = 'm_00000000-0000-4000-8000-000000000002';
   const prev = globalThis.fetch;
@@ -365,19 +365,46 @@ test('personal demos load once per server and still work when one file is missin
       if (init.headers.authorization !== 'Bearer test-token') throw Error('missing token');
       if (url.endsWith('exercise-photos')) return Response.json({ photos: [
         {name:'Face Pull', id:ready}, {name:'Cable Curl', id:missing},
-      ] });
+      ], library: ['Hammer Grip Incline DB Bench Press'] });
       if (url.endsWith(missing)) return new Response(null, {status:404});
       files.set(init.exactBodyTo, new Uint8Array([255,216,255,217]));
       return new Response(null, {headers:{'content-type':'image/jpeg'}});
     };
     const server = 'https://gym.test';
     const a = await exerciseGallery(store, storage, server);
-    expect(a.library.length).toBe(guideNames().length + 1);
+    expect(a.mine).toEqual(['Face Pull']);
+    expect(a.library).toEqual(['Hammer Grip Incline DB Bench Press']);
     expect(a.photos).toEqual([{id:'face pull', path:'app:/cache/media/gym.test/'+ready+'.jpg'}]);
     expect(await exerciseGallery(store, storage, server)).toEqual(a);
     expect(seen.filter(x => x.endsWith(ready))).toHaveLength(1);
     const b = await exerciseGallery(store, storage, 'https://gym2.test');
     expect(b.photos[0].path).not.toBe(a.photos[0].path);
     expect(seen.filter(x => x.endsWith(ready))).toHaveLength(2);
+  } finally { globalThis.fetch = prev; }
+});
+
+test('a library drawing is downloaded once in both positions, and a missing one does not stop the rest', async () => {
+  const { exerciseArt } = await import('./lib/outbox.ts');
+  const { LIBRARY } = await import('./spec/library.ts');
+  const [good, bad] = LIBRARY.filter((e) => e.art);
+  const bare = LIBRARY.find((e) => !e.art)!;
+  const prev = globalThis.fetch;
+  const seen: string[] = [];
+  try {
+    (globalThis as any).fetch = async (url: string, init: any) => {
+      seen.push(url);
+      if (init.headers.authorization !== 'Bearer test-token') throw Error('missing token');
+      if (url.includes(encodeURIComponent(bad.id))) return new Response(null, { status: 502 });
+      files.set(init.exactBodyTo, new Uint8Array([137, 80, 78, 71]));
+      return new Response(null, { headers: { 'content-type': 'image/png' } });
+    };
+    const load = () => exerciseArt(store, storage, 'https://art.test', [bad.name, good.name, good.name, bare.name, 'Bench Press', 'Neznámý cvik']);
+    const art = await load();
+    expect(art.missing).toBe(1);
+    expect(art.files.map((f) => f.id)).toEqual([`${exerciseKey(good.name)}/0`, `${exerciseKey(good.name)}/1`]);
+    expect(seen.filter((u) => u.includes(encodeURIComponent(good.id)))).toEqual([0, 1].map((p) => `https://art.test/v1/exercise-art/${encodeURIComponent(good.id)}/${p}`));
+    const before = seen.length;
+    expect((await load()).files).toEqual(art.files);
+    expect(seen.slice(before).every((u) => u.includes(encodeURIComponent(bad.id)))).toBe(true);
   } finally { globalThis.fetch = prev; }
 });

@@ -13,7 +13,8 @@ import { backgroundFetch, retireBackgroundFetch } from '@exact/background-transf
 import { ApiFailure, OFFLINE, REFUSED_TOKEN, base, getJson, headers, token } from './http.ts';
 import { clock, hm, isoWithOffset } from './fmt.ts';
 import { emptyBubble, wave, type Bubble } from './map.ts';
-import { exerciseView, guideNames } from './exercises.ts';
+import { exerciseView } from './exercises.ts';
+import { exerciseKey, inLibrary } from '../spec/exercises.ts';
 import { threadHas } from './feed.ts';
 
 type Queued = Result<'enqueue'>;
@@ -471,12 +472,19 @@ export async function mediaPath(store: Store, storage: Storage, server: string, 
     const s = await storage.fs.stat(known).catch(() => null);
     if (s?.isFile && s.size > 0) return { id, path: known };
   }
+  const path = await download(store, storage, server, `/v1/media/${encodeURIComponent(id)}`, id);
+  kept.set(`${server} ${id}`, path);
+  return { id, path };
+}
+
+/** An authenticated file of the server in the media cache, named `name` with the extension of its type. */
+async function download(store: Store, storage: Storage, server: string, from: string, name: string): Promise<string> {
   const dir = folder(server);
   await ensureDir(storage, MEDIA);
   await ensureDir(storage, dir);
-  const safe = id.replace(/[^A-Za-z0-9._-]/g, '_');
+  const safe = name.replace(/[^A-Za-z0-9._-]/g, '_');
   const tmp = `${dir}/${safe}.download`;
-  const res = await fetch(`${base(server)}/v1/media/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${base(server)}${from}`, {
     headers: headers(store, false),
     exactBodyTo: tmp,
     exactTimeout: 60000,
@@ -486,16 +494,41 @@ export async function mediaPath(store: Store, storage: Storage, server: string, 
   }
   const path = `${dir}/${safe}${extFor(res.headers.get('content-type') ?? '')}`;
   if (path !== tmp) await storage.fs.rename(tmp, path);
-  kept.set(`${server} ${id}`, path);
-  return { id, path };
+  return path;
+}
+
+/**
+ * The two drawn positions of library exercises, as "<photoKey>/0" and "<photoKey>/1". They are downloaded once, when
+ * somebody opens or trains the exercise; `missing` counts those that did not arrive.
+ */
+export async function exerciseArt(store: Store, storage: Storage, server: string, names: readonly string[]) {
+  const files: MediaFile[] = [];
+  let missing = 0;
+  for (const name of new Set(names)) {
+    const exercise = inLibrary(name);
+    if (!exercise?.art) continue;
+    try {
+      const paths = await Promise.all(['0', '1'].map(async (pose) => {
+        const file = `cvik-${exercise.id}-${pose}`;
+        const cached = `${folder(server)}/${file.replace(/[^A-Za-z0-9._-]/g, '_')}.png`;
+        const stat = await storage.fs.stat(cached).catch(() => null);
+        return stat?.isFile && stat.size > 0 ? cached : download(store, storage, server, `/v1/exercise-art/${encodeURIComponent(exercise.id)}/${pose}`, file);
+      }));
+      paths.forEach((path, pose) => files.push({ id: `${exerciseKey(exercise.name)}/${pose}`, path }));
+    } catch (e) {
+      if (isBake(e)) throw e;
+      missing++;
+    }
+  }
+  return { files, missing };
 }
 
 // Fetch independently from the workout and feed. A failed illustration must
 // never block a training session. Reuse authenticated downloads across launches.
 export async function exerciseGallery(store: Store, storage: Storage, server: string) {
-  type Index = { photos: {name: string; id: string}[] };
-  const { photos } = await getJson<Index>(store, server, '/v1/exercise-photos');
-  const library: ReturnType<typeof exerciseView>[] = [];
+  type Index = { photos: {name: string; id: string}[]; library?: string[] };
+  const { photos, library = [] } = await getJson<Index>(store, server, '/v1/exercise-photos');
+  const mine: string[] = [];
   const files: MediaFile[] = [];
   for (const {name, id} of photos) {
     if (!/^m_[a-f0-9-]{36}$/i.test(id)) continue;
@@ -505,14 +538,12 @@ export async function exerciseGallery(store: Store, storage: Storage, server: st
       const path = stat?.isFile && stat.size > 0 ? cached : (await mediaPath(store, storage, server, id)).path;
       const view = exerciseView(name);
       files.push({id: view.photoKey, path});
-      library.push(view);
+      mine.push(view.name);
     } catch (e) {
       if (isBake(e)) throw e;
     }
   }
-  const pictured = new Set(library.map((g) => g.photoKey));
-  library.push(...guideNames().map(exerciseView).filter((g) => !pictured.has(g.photoKey)));
-  return {server, photos: files, library};
+  return {server, photos: files, mine, library};
 }
 
 export async function forgetMedia(storage: Storage, server: string): Promise<void> {
