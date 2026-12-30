@@ -8,6 +8,9 @@ fn amount(text: string): number = match parseNumber(text.replaceAll(",", ".")) {
 
 component SetLogger
   props
+    // Closed, the card is one row: the lift and its sets, or the running rest.
+    open: bool
+    toggle: action
     portraits: MediaFile[]
     lift: TapLift
     lifts: TapLift[]
@@ -37,6 +40,7 @@ component SetLogger
   derive reps = editKey == key ? repsEdit : lift.reps
   derive kgValue = amount(kg)
   derive repsValue = amount(reps)
+  derive closedLine = resting ? (restLeft > 0 ? `Pauza ${restClock(restLeft + 999)}` : "Pauza skončila") : waiting > 0 ? `${lift.name} · čeká na signál` : lift.sets.length > 0 ? `${lift.name} · dnes ${lift.sets.length}×` : lift.name
   derive valid = kgValue >= 0 and kgValue <= 500 and repsValue >= 1 and repsValue <= 200 and floor(repsValue) == repsValue
   derive wanted = foldAccents(query.trim()).toLowerCase()
   derive found = wanted == "" ? lifts : lifts.filter(l => l.search.includes(wanted))
@@ -67,80 +71,88 @@ component SetLogger
   view
     column testId="set-logger"
       Card()
-        button appearance="none" press=toggleChoice aria-expanded=choosing aria-label=`Cvik ${lift.name}. Změnit cvik` min-height=48 width="100%" text-align="left" testId="tap-lift"
+        button appearance="none" press=toggle aria-expanded=open min-height=44 width="100%" text-align="left" testId="tap-toggle"
           row gap=10 align-items="center" width="100%" color="ink"
-            if pathOf(portraits, lift.photoKey) != "" or drawn(portraits, lift.photoKey, 0, lift.preview) != ""
-              ExerciseIcon(photo=pathOf(portraits, lift.photoKey), fallback=drawn(portraits, lift.photoKey, 0, lift.preview), size=48)
             column flex=1 min-width=0 gap=1
-              text lift.name font="-exact-title3" font-weight=700 testId="tap-name"
-              text (lift.cs != "" ? `${lift.cs} · změnit` : "Změnit cvik") font="-exact-footnote" color="ink.soft"
-            ExpandIcon(expanded=choosing)
-        if choosing
-          column gap=4 testId="tap-choices"
-            input value=query input=search placeholder="Hledat cvik" aria-label="Hledat cvik" autocorrect="off" enterkeyhint="done" height=44 width="100%" box-sizing="border-box"
-              padding="0 12px" border-radius=10 background-color="well" color="ink" testId="tap-search"
-            for l in found key=l.name
-              column
-                if l.heading != "" and wanted == ""
-                  text l.heading font="-exact-footnote" font-weight=600 color="ink.soft" padding="12px 0 4px" role="heading" aria-level=3
-                button appearance="none" press=choose(l.name) width="100%" min-height=44 text-align="left" border-top="1px solid hairline" testId=`tap-choose-${l.name}`
-                  row gap=8 align-items="center" width="100%" color="ink"
+              text "Zapsat sérii" font="-exact-headline"
+              if not open
+                text closedLine font="-exact-footnote" color=(resting and restLeft <= 0 ? "done.ink" : "ink.soft") font-variant-numeric="tabular-nums" testId="tap-summary"
+            ExpandIcon(expanded=open)
+        if open
+          button appearance="none" press=toggleChoice aria-expanded=choosing aria-label=`Cvik ${lift.name}. Změnit cvik` min-height=48 width="100%" text-align="left" testId="tap-lift"
+            row gap=10 align-items="center" width="100%" color="ink"
+              if pathOf(portraits, lift.photoKey) != "" or drawn(portraits, lift.photoKey, 0, lift.preview) != ""
+                ExerciseIcon(photo=pathOf(portraits, lift.photoKey), fallback=drawn(portraits, lift.photoKey, 0, lift.preview), size=48)
+              column flex=1 min-width=0 gap=1
+                text lift.name font="-exact-title3" font-weight=700 testId="tap-name"
+                text (lift.cs != "" ? `${lift.cs} · změnit` : "Změnit cvik") font="-exact-footnote" color="ink.soft"
+              ExpandIcon(expanded=choosing)
+          if choosing
+            column gap=4 testId="tap-choices"
+              input value=query input=search placeholder="Hledat cvik" aria-label="Hledat cvik" autocorrect="off" enterkeyhint="done" height=44 width="100%" box-sizing="border-box"
+                padding="0 12px" border-radius=10 background-color="well" color="ink" testId="tap-search"
+              for l in found key=l.name
+                column
+                  if l.heading != "" and wanted == ""
+                    text l.heading font="-exact-footnote" font-weight=600 color="ink.soft" padding="12px 0 4px" role="heading" aria-level=3
+                  button appearance="none" press=choose(l.name) width="100%" min-height=44 text-align="left" border-top="1px solid hairline" testId=`tap-choose-${l.name}`
+                    row gap=8 align-items="center" width="100%" color="ink"
+                      column flex=1 min-width=0
+                        text l.name font-weight=500
+                        text l.cs font="-exact-footnote" color="ink.soft"
+                      if l.sets.length > 0
+                        text `${l.sets.length}×` font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums"
+                      if l.name == lift.name
+                        image "symbol:checkmark" color="done.ink"
+              if more.length > 0
+                text "Z knihovny" font="-exact-footnote" font-weight=600 color="ink.soft" padding="12px 0 4px" role="heading" aria-level=3
+                for m in more key=m.name
+                  button appearance="none" press=choose(m.name) width="100%" min-height=44 text-align="left" border-top="1px solid hairline" testId=`tap-choose-${m.name}`
+                    column width="100%" color="ink"
+                      text m.name font-weight=500
+                      text m.cs font="-exact-footnote" color="ink.soft"
+              if found.length == 0 and more.length == 0
+                text "Takový cvik tu není. Nadiktuj ho Koučovi, příště už v seznamu bude." color="ink.soft" font="-exact-footnote" padding="8px 0"
+          else
+            column gap=2
+              if lift.target != ""
+                text lift.target font="-exact-subheadline" font-variant-numeric="tabular-nums" testId="tap-target"
+              text lift.last font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums" testId="tap-last"
+            if lift.sets.length > 0
+              column border-top="1px solid hairline" padding-top=6
+                for s in lift.sets key=s.id
+                  row gap=8 align-items="center" min-height=36
+                    text s.label color="ink.soft" font="-exact-subheadline" min-width=58
                     column flex=1 min-width=0
-                      text l.name font-weight=500
-                      text l.cs font="-exact-footnote" color="ink.soft"
-                    if l.sets.length > 0
-                      text `${l.sets.length}×` font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums"
-                    if l.name == lift.name
-                      image "symbol:checkmark" color="done.ink"
-            if more.length > 0
-              text "Z knihovny" font="-exact-footnote" font-weight=600 color="ink.soft" padding="12px 0 4px" role="heading" aria-level=3
-              for m in more key=m.name
-                button appearance="none" press=choose(m.name) width="100%" min-height=44 text-align="left" border-top="1px solid hairline" testId=`tap-choose-${m.name}`
-                  column width="100%" color="ink"
-                    text m.name font-weight=500
-                    text m.cs font="-exact-footnote" color="ink.soft"
-            if found.length == 0 and more.length == 0
-              text "Takový cvik tu není. Nadiktuj ho Koučovi, příště už v seznamu bude." color="ink.soft" font="-exact-footnote" padding="8px 0"
-        else
-          column gap=2
-            if lift.target != ""
-              text lift.target font="-exact-subheadline" font-variant-numeric="tabular-nums" testId="tap-target"
-            text lift.last font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums" testId="tap-last"
-          if lift.sets.length > 0
-            column border-top="1px solid hairline" padding-top=6
-              for s in lift.sets key=s.id
-                row gap=8 align-items="center" min-height=36
-                  text s.label color="ink.soft" font="-exact-subheadline" min-width=58
-                  column flex=1 min-width=0
-                    text s.value font-weight=600 font-variant-numeric="tabular-nums" testId=`tap-set-${s.label}`
-                    if s.status != ""
-                      text s.status font="-exact-footnote" color="ink.soft"
-                  if s.undo
-                    button press=undo(s.id) buttonStyle="borderless" min-height=44 disabled=busy aria-label=`Vrátit ${s.label}` testId="tap-undo"
-                      text "Vrátit"
-          Stepper(id="tap-kg", label="kg", value=kg, mode="decimal", type=typeKg, down=stepKg(-lift.step), up=stepKg(lift.step), minus="Ubrat váhu", plus="Přidat váhu", name="Váha v kilogramech")
-          Stepper(id="tap-reps", label="opakování", value=reps, mode="numeric", type=typeReps, down=stepReps(-1), up=stepReps(1), minus="Ubrat opakování", plus="Přidat opakování", name="Počet opakování")
-          button press=save buttonStyle="filled" accent-color="primary" -exact-control-size="large" width="100%" min-height=52 disabled=(not valid or busy) testId="tap-save"
-            text `Zapsat ${lift.sets.length + 1}. sérii` font-weight=600
-          if error != ""
-            text error color="danger.ink" font="-exact-footnote" role="alert" testId="tap-error"
-          else if waiting > 0
-            text "Uloženo v telefonu. Na server se pošle, jakmile bude signál." color="ink.soft" font="-exact-footnote" role="status" testId="tap-waiting"
-        if resting
-          column gap=8 padding-top=12 border-top="1px solid hairline" testId="rest"
-            row gap=8 align-items="center"
-              column flex=1 min-width=0
-                text (restLeft > 0 ? "Pauza" : "Pauza skončila") font="-exact-footnote" color=(restLeft > 0 ? "ink.soft" : "done.ink") role="status"
-                text restClock(restLeft + 999) font="-exact-title1" font-weight=700 font-variant-numeric="tabular-nums" testId="rest-clock"
-              button press=changeRest(-30) buttonStyle="bordered" min-height=44 aria-label="Zkrátit pauzu o 30 sekund" disabled=(restSec <= 30) testId="rest-less"
-                text "−30 s"
-              button press=changeRest(30) buttonStyle="bordered" min-height=44 aria-label="Prodloužit pauzu o 30 sekund" testId="rest-more"
-                text "+30 s"
-              button press=stopRest buttonStyle="bordered" min-height=44 aria-label="Ukončit pauzu" testId="rest-stop"
-                image "symbol:close"
-            if canAlert
-              button press=alert buttonStyle="borderless" min-height=44 testId="rest-alert"
-                text "Upozornit i při zamčeném telefonu"
+                      text s.value font-weight=600 font-variant-numeric="tabular-nums" testId=`tap-set-${s.label}`
+                      if s.status != ""
+                        text s.status font="-exact-footnote" color="ink.soft"
+                    if s.undo
+                      button press=undo(s.id) buttonStyle="borderless" min-height=44 disabled=busy aria-label=`Vrátit ${s.label}` testId="tap-undo"
+                        text "Vrátit"
+            Stepper(id="tap-kg", label="kg", value=kg, mode="decimal", type=typeKg, down=stepKg(-lift.step), up=stepKg(lift.step), minus="Ubrat váhu", plus="Přidat váhu", name="Váha v kilogramech")
+            Stepper(id="tap-reps", label="opakování", value=reps, mode="numeric", type=typeReps, down=stepReps(-1), up=stepReps(1), minus="Ubrat opakování", plus="Přidat opakování", name="Počet opakování")
+            button press=save buttonStyle="filled" accent-color="primary" -exact-control-size="large" width="100%" min-height=52 disabled=(not valid or busy) testId="tap-save"
+              text `Zapsat ${lift.sets.length + 1}. sérii` font-weight=600
+            if error != ""
+              text error color="danger.ink" font="-exact-footnote" role="alert" testId="tap-error"
+            else if waiting > 0
+              text "Uloženo v telefonu. Na server se pošle, jakmile bude signál." color="ink.soft" font="-exact-footnote" role="status" testId="tap-waiting"
+          if resting
+            column gap=8 padding-top=12 border-top="1px solid hairline" testId="rest"
+              row gap=8 align-items="center"
+                column flex=1 min-width=0
+                  text (restLeft > 0 ? "Pauza" : "Pauza skončila") font="-exact-footnote" color=(restLeft > 0 ? "ink.soft" : "done.ink") role="status"
+                  text restClock(restLeft + 999) font="-exact-title1" font-weight=700 font-variant-numeric="tabular-nums" testId="rest-clock"
+                button press=changeRest(-30) buttonStyle="bordered" min-height=44 aria-label="Zkrátit pauzu o 30 sekund" disabled=(restSec <= 30) testId="rest-less"
+                  text "−30 s"
+                button press=changeRest(30) buttonStyle="bordered" min-height=44 aria-label="Prodloužit pauzu o 30 sekund" testId="rest-more"
+                  text "+30 s"
+                button press=stopRest buttonStyle="bordered" min-height=44 aria-label="Ukončit pauzu" testId="rest-stop"
+                  image "symbol:close"
+              if canAlert
+                button press=alert buttonStyle="borderless" min-height=44 testId="rest-alert"
+                  text "Upozornit i při zamčeném telefonu"
 
 component Stepper
   props

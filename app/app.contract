@@ -49,6 +49,8 @@ component App
   // The rest between sets: its length, and the instant it ends (0 when none runs).
   state restSec = 120 persist
   state restUntil = 0 persist
+  // The day the logging card in Fitko was opened: it stays open through that day and starts the next one closed.
+  state logOpenDay = "" persist
   state playingId = ""
   // Dictation: a tap on the mic records, the square stops it and the recording goes to the
   // server, whose text lands in the draft. A failed transcription keeps the recording.
@@ -330,6 +332,8 @@ component App
       showNotification(title="Pauza skončila", body="Další série.", tag="mog-rest", showTrigger=until, navigate="/fitko")
     else
       closeNotification(tag="mog-rest")
+  action setLogOpenDay(day: string)
+    logOpenDay = day
   action changeRest(by: number)
     restSec = max(30, min(600, restSec + by))
     if restUntil > 0
@@ -603,7 +607,7 @@ component App
                   column navigationKey=`${e.id}` navigationScroll="fitko-scroll" position="absolute" inset=0
                     display="flex" flex-direction="column" background-color="page"
                     FitkoScreen(mine=(gallery.server == server ? gallery.mine : []), portraits=portraits, server=server, shown=(nav.tab == "fitko"), rev=feed.revTraining, openWorkout=openWorkout,
-                      restSec=restSec, restUntil=restUntil, startRest=startRest, setRest=setRest, changeRest=changeRest,
+                      logOpenDay=logOpenDay, setLogOpenDay=setLogOpenDay, restSec=restSec, restUntil=restUntil, startRest=startRest, setRest=setRest, changeRest=changeRest,
                       notify=notify.state, allowNotifications=allowNotifications)
                     ChatComposer(id="fitko", active=(nav.tab == "fitko"), draft=draft, placeholder="Napiš koučovi",
                       captionPlaceholder=(staged.length > 1 ? "Popisek k fotkám" : "Popisek k fotce"), label="Zpráva pro kouče", photos=staged.map(p => p.path),

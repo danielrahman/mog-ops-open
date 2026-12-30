@@ -11,6 +11,7 @@ test "A set is logged by one tap, offers the next one, starts the rest and can b
   tap "tab-fitko"
   clock data
   clock data
+  tap "tap-toggle"
   tap "tap-lift"
   clock settle
   type "tap-search" "shyb"
@@ -49,6 +50,7 @@ test "Without a signal the set stays on the phone, survives a relaunch and goes 
   tap "tab-fitko"
   clock data
   clock data
+  tap "tap-toggle"
   tap "tap-lift"
   clock settle
   tap "tap-choose-Bench Press"
@@ -85,6 +87,7 @@ test "Nonsense cannot be logged"
   tap "tab-fitko"
   clock data
   clock data
+  tap "tap-toggle"
   type "tap-reps" "8,5"
   expect disabled "tap-save"
   type "tap-reps" "8"
@@ -98,6 +101,7 @@ test "A set of a lift from the big library is logged by a tap"
   tap "tab-fitko"
   clock data
   clock data
+  tap "tap-toggle"
   tap "tap-lift"
   type "tap-search" "farmarska"
   clock data
@@ -109,3 +113,44 @@ test "A set of a lift from the big library is logged by a tap"
   clock data
   expect text "tap-name" == "Farmer's Walk"
   expect tree has "tap-undo"
+
+test "The logging card starts closed, opens for the day and shows the rest when closed again"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  expect tree has "tap-summary"
+  expect tree missing "tap-save"
+  tap "tap-toggle"
+  expect tree missing "tap-summary"
+  type "tap-reps" "9"
+  tap "tap-toggle"
+  expect tree missing "tap-save"
+  tap "tap-toggle"
+  expect text "tap-reps" == "9"
+  tap "tap-save"
+  clock data
+  clock data
+  tap "tap-toggle"
+  expect tree missing "rest"
+  expect text "tap-summary" == "Pauza 2:00"
+  reload
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  expect tree missing "tap-save"
+  tap "tap-toggle"
+  tap "rest-stop"
+  tap "tap-toggle"
+  expect tree has "tap-summary"
+  clock +86400000
+  tap "tab-dnes"
+  tap "tab-fitko"
+  clock data
+  clock data
+  expect tree missing "tap-save"

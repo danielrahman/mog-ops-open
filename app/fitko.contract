@@ -19,6 +19,8 @@ component FitkoScreen
     changeRest: action
     notify: string
     allowNotifications: action
+    logOpenDay: string
+    setLogOpenDay: action
   state libraryOpen = false
   action toggleLibrary
     libraryOpen = not libraryOpen
@@ -31,6 +33,9 @@ component FitkoScreen
   // Sets by a tap. The list is read from the phone, so it is there before any answer and without a signal.
   resource time = exactTime() as shape Time
   state asOf = 0
+  derive logOpen = logOpenDay != "" and logOpenDay == taps.dayKey
+  action toggleLog
+    setLogOpenDay(logOpen ? "" : taps.dayKey)
   state pickedLift = ""
   state pickedDay = ""
   state restNow = 0
@@ -116,7 +121,7 @@ component FitkoScreen
       column padding="4px 16px 112px" gap=16
         if taps.loaded and taps.server == server
           for l in taps.lifts.filter(x => x.name == liftName) key="lift"
-            SetLogger(portraits=portraits, lift=l, lifts=taps.lifts, query=liftQuery, more=(liftQuery.trim().length > 1 ? more.rows : []), search=searchLift, waiting=taps.waiting, busy=(pending(tapped) or pending(undone)), error=tapError,
+            SetLogger(open=logOpen, toggle=toggleLog, portraits=portraits, lift=l, lifts=taps.lifts, query=liftQuery, more=(liftQuery.trim().length > 1 ? more.rows : []), search=searchLift, waiting=taps.waiting, busy=(pending(tapped) or pending(undone)), error=tapError,
               restLeft=restLeft, resting=(restUntil > 0), restSec=restSec, canAlert=(notify == "prompt"),
               log=logSet, undo=undoSet, pick=pickLift, stopRest=stopRest, changeRest=changeRest, alert=allowNotifications)
         if not ready
@@ -143,7 +148,7 @@ component FitkoScreen
               if training.nextWhen != ""
                 text `Příští trénink · ${training.nextWhen}` color="ink.soft" font="-exact-subheadline"
               PlanList(portraits=portraits, plan=training.plan, hint=training.nextHint)
-              text "Série zapíšeš nahoře ťuknutím, nebo je po cviku nadiktuj. U jednoruček piš váhu jedné." font="-exact-footnote" color="ink.soft" padding-top=12 border-top="1px solid hairline"
+              text "Série zapíšeš nahoře v Zapsat sérii, nebo je po cviku nadiktuj. U jednoruček piš váhu jedné." font="-exact-footnote" color="ink.soft" padding-top=12 border-top="1px solid hairline"
           else if training.hasLatest
             Card()
               column gap=4
@@ -180,7 +185,7 @@ component FitkoScreen
           else
             Card()
               text "Zatím žádný trénink" font="-exact-headline"
-              text "Vyber nahoře cvik a zapiš první sérii. Nadiktovat ji můžeš taky." color="ink.soft"
+              text "Otevři nahoře Zapsat sérii a zapiš první. Nadiktovat ji můžeš taky." color="ink.soft"
           if training.noteTitle != "" or training.noteBody != ""
             column background-color="card" border-radius=12 padding=16 gap=6 border="1px solid hairline" testId="coach-note"
               row gap=6 align-items="center"
