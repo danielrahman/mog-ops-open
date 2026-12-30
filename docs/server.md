@@ -30,7 +30,7 @@ curl https://mog-ops.<účet>.workers.dev/v1/health
 
 ## API klíče
 
-Klíč vložíš v aplikaci. Server ho bezplatným dotazem ověří u poskytovatele, zašifruje a uloží. Aplikace pak vidí jen poslední čtyři znaky.
+Kde klíč vzít a jak si vyzvednout kredit z předplatného, je v [klice.md](klice.md). Vložíš ho v aplikaci. Server ho bezplatným dotazem ověří u poskytovatele, zašifruje a uloží. Aplikace pak vidí jen poslední čtyři znaky.
 
 Šifruje se tokenem serveru. Když token změníš (`npm run dev-vars -- --rotate` a `npm run deploy`), vlož klíče i token do aplikace znovu.
 

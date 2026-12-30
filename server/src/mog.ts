@@ -80,7 +80,7 @@ import {
   type StoredItem,
   type StoredMeal,
 } from "./gamelogic";
-import { claimIcon, ICON_KEY, iconState, iconWake, likeness, processIcon, storedIcon, STYLES, type StoredIcon } from "./icon";
+import { claimIcon, ICON_KEY, iconKeys, iconState, iconWake, likeness, processIcon, storedIcon, type StoredIcon } from "./icon";
 import { apiKey, checkKey, hasKey, keySlot, keyState, LABEL, PROVIDERS, sealKey } from "./keys";
 import { canonicalExercise, exerciseDef, nextDay, planLetterOf, trainingWeekdays } from "./plan";
 import { PROFILE_KEY, profileFromBody, profileOf, setupDone } from "./profile";
@@ -1849,8 +1849,6 @@ export class Mog extends DurableObject<Env> {
 
   async postIcon(body: unknown): Promise<RouteResult<Setup>> {
     if (!isRecord(body) || typeof body.mediaId !== "string" || !MEDIA_ID.test(body.mediaId)) return fail("bad_request", "Nejdřív nahraj fotku.");
-    const style = STYLES.find((s) => s === body.style);
-    if (!style) return fail("bad_request", "Vyber styl ikony.");
     if (body.consent !== true) return fail("bad_request", "Potvrď, že jsi na fotce ty, je ti aspoň 18 a fotka může jít do OpenAI.");
     if (!this.hasKey("openai")) return fail("bad_request", "Ikonu kreslí OpenAI. Nejdřív přidej klíč OpenAI.");
     const before = storedIcon(this.sql);
@@ -1870,7 +1868,7 @@ export class Mog extends DurableObject<Env> {
     } else await obj.body.cancel();
     const source = body.mediaId;
     const next: StoredIcon = {
-      state: "queued", at: Date.now(), attempts: 0, style, mediaId: "m_" + crypto.randomUUID(), source,
+      state: "queued", at: Date.now(), attempts: 0, mediaId: "m_" + crypto.randomUUID(), source,
       previous: iconState(this.sql).mediaId, error: null, photos: body.photos === undefined ? before?.photos ?? false : body.photos === true,
     };
     // A failed job may still hold the photo it was given.
@@ -1883,7 +1881,7 @@ export class Mog extends DurableObject<Env> {
     // The person may have deleted the icon meanwhile: then the new one goes too.
     const current = storedIcon(this.sql)?.mediaId === job.mediaId;
     if (!current) drop.push(job.mediaId);
-    for (const id of drop) if (id) await this.env.MEDIA.delete(mediaKey(id));
+    for (const id of drop) if (id) await this.env.MEDIA.delete(iconKeys(id));
     await this.write(() => {
       if (result.usd) this.bumpUsage("openai", result.usd, 0);
       const icon = storedIcon(this.sql);
@@ -1917,7 +1915,7 @@ export class Mog extends DurableObject<Env> {
       setKv(this.sql, ICON_KEY, null);
       this.sql.exec("DELETE FROM exercise_photos");
     });
-    for (const id of [icon?.source, icon?.previous, icon?.mediaId, ...pictures]) if (id) await this.env.MEDIA.delete(mediaKey(id));
+    for (const id of [icon?.source, icon?.previous, icon?.mediaId, ...pictures]) if (id) await this.env.MEDIA.delete(iconKeys(id));
     return result;
   }
 

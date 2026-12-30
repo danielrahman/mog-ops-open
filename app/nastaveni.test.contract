@@ -140,9 +140,8 @@ test "a portrait becomes the mog icon after consent, and the icon can be deleted
   tap "icon-pick"
   pick "portrait-input" "assets/icon/mog-1024.png"
   clock settle
-  expect text "icon-status" == "Vyber styl a potvrď."
+  expect text "icon-status" == "Potvrď a jdeme na to."
   expect disabled "icon-create"
-  tap "style-clay"
   tap "icon-consent"
   tap "icon-create"
   clock data

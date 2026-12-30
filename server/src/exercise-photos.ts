@@ -1,7 +1,7 @@
 // One private diptych for each missing exercise, with the person's likeness from their mog icon (icon.ts), and only
 // after they turned it on. Do not send diary text, sets or chat attachments to Images.
 import { findExercise } from "../../spec/exercises";
-import { editImage, IMAGE_MODEL, ImagesError, likeness } from "./icon";
+import { colorKey, editImage, IMAGE_MODEL, ImagesError, likeness } from "./icon";
 import { allWorkouts } from "./store";
 import { mediaKey, normalizeText } from "./util";
 
@@ -96,7 +96,7 @@ export async function processPhoto(env: Env, apiKey: string, reference: string |
     if (env.MOG_FAKE_MODELS === "1") {
       result = {bytes: new Uint8Array([255,216,255,217]), usd:0};
     } else {
-      const ref = reference ? await env.MEDIA.get(mediaKey(reference)) : null;
+      const ref = reference ? await env.MEDIA.get(colorKey(reference)) : null;
       if (!ref) throw Error("missing reference");
       result = await renderPair(apiKey, new Blob([await ref.arrayBuffer()], { type: "image/png" }), job.name);
     }

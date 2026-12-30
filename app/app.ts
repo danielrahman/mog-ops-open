@@ -194,7 +194,7 @@ const sources: Sources = {
   saveSetup: ([server, ...profile], store) => saveSetup(store, server, ...profile),
   saveKey: ([server, provider, key], store) => saveKey(store, server, provider, key),
   removeKey: ([server, provider], store) => removeKey(store, server, provider),
-  makeIcon: ([server, path, type, style, consent], store, storage) => makeIcon(store, storage, server, path, type, style, consent),
+  makeIcon: ([server, path, type, consent], store, storage) => makeIcon(store, storage, server, path, type, consent),
   setIconPhotos: ([server, on], store) => setIconPhotos(store, server, on),
   removeIcon: ([server], store) => removeIcon(store, server),
 

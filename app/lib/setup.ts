@@ -47,7 +47,6 @@ export async function loadSetup(store: Store, server: string): Promise<SetupView
     icon: icon.state,
     iconWorking: icon.state === 'queued' || icon.state === 'running',
     iconId: icon.mediaId ?? '',
-    iconStyle: icon.style,
     iconError: icon.error ?? '',
     iconPhotos: icon.photos,
   };
@@ -176,7 +175,7 @@ export const removeKey = async (store: Store, server: string, provider: string):
 // ---------- the mog icon ----------
 
 /** Uploads the portrait and asks for an icon. The server deletes the portrait when it is done. */
-export async function makeIcon(store: Store, storage: Storage, server: string, path: string, type: string, style: string, consent: boolean): Promise<Reply> {
+export async function makeIcon(store: Store, storage: Storage, server: string, path: string, type: string, consent: boolean): Promise<Reply> {
   if (path === '') return { ok: false, error: 'Nejdřív vyber fotku.' };
   if (!consent) return { ok: false, error: 'Bez souhlasu fotku nikam neposílám.' };
   let photo: Awaited<ReturnType<typeof uploadPhoto>>;
@@ -187,7 +186,7 @@ export async function makeIcon(store: Store, storage: Storage, server: string, p
     return { ok: false, error: 'Fotku se nepodařilo otevřít. Vyber ji znovu.' };
   }
   if (photo.error) return { ok: false, error: photo.error };
-  return reply(await call<Setup>(store, server, 'POST', '/v1/icon', { mediaId: photo.mediaId, style, consent: true }));
+  return reply(await call<Setup>(store, server, 'POST', '/v1/icon', { mediaId: photo.mediaId, consent: true }));
 }
 
 export const setIconPhotos = async (store: Store, server: string, on: boolean): Promise<Reply> =>

@@ -95,7 +95,7 @@ export async function giveIcon(photos = true): Promise<string> {
   const id = mediaId();
   await runInDurableObject(stub(), (_, state) =>
     setKv(state.storage.sql, ICON_KEY, {
-      state: "ready", at: now(), attempts: 1, style: "studio", mediaId: id, source: null, previous: null, error: null, photos,
+      state: "ready", at: now(), attempts: 1, mediaId: id, source: null, previous: null, error: null, photos,
     } satisfies StoredIcon));
   return id;
 }

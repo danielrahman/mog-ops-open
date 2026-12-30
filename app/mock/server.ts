@@ -43,7 +43,7 @@ const newSetup = (done: boolean): Setup => ({
   done,
   profile: { ...clone<Profile>(DEFAULT_PROFILE), name: done ? 'Alex' : '' },
   keys: [{ provider: 'anthropic', source: null, last4: '' }, { provider: 'openai', source: done ? 'server' : null, last4: '' }],
-  icon: { state: 'none', mediaId: null, style: 'studio', error: null, photos: false },
+  icon: { state: 'none', mediaId: null, error: null, photos: false },
 });
 const setups: Record<string, Setup> = { ready: newSetup(true), fresh: newSetup(false) };
 const progress = clone<Progress>(progressJson);
@@ -506,7 +506,7 @@ async function route(req: Request, url: URL): Promise<Response> {
   }
   if (path === '/v1/icon') {
     if (m === 'DELETE') {
-      setup.icon = { state: 'none', mediaId: null, style: 'studio', error: null, photos: false };
+      setup.icon = { state: 'none', mediaId: null, error: null, photos: false };
       return setupAnswer();
     }
     if (m === 'PATCH') {
@@ -516,7 +516,7 @@ async function route(req: Request, url: URL): Promise<Response> {
     const p = await body<IconRequest>(req);
     if (!p?.consent || !media.has(p.mediaId)) return fail(400, 'bad_request', 'Nejdřív nahraj fotku.');
     media.delete(p.mediaId);
-    setup.icon = { state: 'ready', mediaId: 'm_img_icon', style: p.style, error: null, photos: false };
+    setup.icon = { state: 'ready', mediaId: 'm_img_icon', error: null, photos: false };
     return setupAnswer();
   }
 

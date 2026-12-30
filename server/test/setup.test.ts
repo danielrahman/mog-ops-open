@@ -1,4 +1,5 @@
 // Setup: profile and plan, the person's own API keys, the mog icon.
+import { deflateSync, inflateSync } from "node:zlib";
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import type { ApiError, MediaStored, Settings, Today, Training } from "../../spe
 import { findExercise } from "../../spec/exercises";
 import { DEFAULT_PROFILE, liftsFor, muscleOf, planTemplate, suggestTargets, type Gear, type Profile } from "../../spec/profile";
 import type { Setup } from "../../spec/setup";
-import { editImage, iconPrompt, ImagesError, imagesError } from "../src/icon";
+import { blackAndWhite, colorKey, editImage, ICON_PROMPT, ImagesError, imagesError } from "../src/icon";
 import { apiKey, checkKey, hasKey } from "../src/keys";
 import { DEFAULT_SETTINGS, rolesInUse } from "../src/settings";
 import { fakeModels } from "../src/testing";
@@ -178,7 +179,7 @@ describe("the person's own API keys", () => {
     await drain();
     expect((await api("GET", "/v1/thread")).text).toContain("Přidej v Mozku klíč");
     expect(fakeModels.openai.state.callCount).toBe(0);
-    expect((await api("POST", "/v1/icon", { mediaId: mediaId(), style: "studio", consent: true })).text).toContain("klíč OpenAI");
+    expect((await api("POST", "/v1/icon", { mediaId: mediaId(), consent: true })).text).toContain("klíč OpenAI");
     await inDb((sql) => expect(hasKey(sql, { ...env, OPENAI_API_KEY: "" }, "openai")).toBe(false));
   });
 });
@@ -190,12 +191,11 @@ describe("mog icon", () => {
     expect((await api<MediaStored>("PUT", `/v1/media/${id}`, undefined, { raw: new Uint8Array([255, 216, 255, 217]), contentType })).status).toBe(200);
     return id;
   }
-  const ask = (id: string, over = {}) => api<Setup>("POST", "/v1/icon", { mediaId: id, style: "comic", consent: true, ...over });
+  const ask = (id: string, over = {}) => api<Setup>("POST", "/v1/icon", { mediaId: id, consent: true, ...over });
 
-  it("needs consent, a style and an uploaded photo", async () => {
+  it("needs consent and an uploaded photo", async () => {
     const id = await portrait();
     expect((await ask(id, { consent: false })).text).toContain("aspoň 18");
-    expect((await ask(id, { style: "nude" })).status).toBe(400);
     expect((await ask(mediaId())).status).toBe(400);
     expect((await ask(await portrait("audio/m4a"))).status).toBe(400);
     expect((await setup()).icon.state).toBe("none");
@@ -203,7 +203,7 @@ describe("mog icon", () => {
 
   it("draws one icon, deletes the uploaded photo and keeps the old icon until a new one is ready", async () => {
     const first = await portrait();
-    expect((await ask(first)).json.icon).toEqual({ state: "queued", mediaId: null, style: "comic", error: null, photos: false });
+    expect((await ask(first)).json.icon).toEqual({ state: "queued", mediaId: null, error: null, photos: false });
     expect((await ask(first)).status).toBe(409);
     await runDurableObjectAlarm(stub());
     const done = (await setup()).icon;
@@ -212,10 +212,10 @@ describe("mog icon", () => {
     expect(await exists(first)).toBe(false);
 
     const second = await portrait();
-    expect((await ask(second, { style: "clay" })).json.icon).toMatchObject({ state: "queued", mediaId: done.mediaId });
+    expect((await ask(second)).json.icon).toMatchObject({ state: "queued", mediaId: done.mediaId });
     await runDurableObjectAlarm(stub());
     const next = (await setup()).icon;
-    expect(next).toMatchObject({ state: "ready", style: "clay" });
+    expect(next).toMatchObject({ state: "ready" });
     expect(next.mediaId).not.toBe(done.mediaId);
     expect(await exists(done.mediaId!)).toBe(false);
     expect(await exists(second)).toBe(false);
@@ -238,6 +238,7 @@ describe("mog icon", () => {
     await ask(await portrait());
     await runDurableObjectAlarm(stub());
     const icon = (await setup()).icon.mediaId!;
+    expect(await env.MEDIA.head(colorKey(icon))).not.toBeNull();
     const name = "Romanian Deadlift";
     expect((await api("POST", "/v1/exercise-photos", { name })).json).toEqual({ status: "off" });
     expect((await api<Setup>("PATCH", "/v1/icon", { photos: true })).json.icon.photos).toBe(true);
@@ -247,6 +248,7 @@ describe("mog icon", () => {
     expect(photos).toHaveLength(1);
     expect((await api<Setup>("DELETE", "/v1/icon")).json.icon.state).toBe("none");
     for (const id of [icon, photos[0].id]) expect(await exists(id)).toBe(false);
+    expect(await env.MEDIA.head(colorKey(icon))).toBeNull();
     expect((await api("GET", "/v1/exercise-photos")).json).toEqual({ photos: [] });
   });
 
@@ -258,16 +260,36 @@ describe("mog icon", () => {
     expect(await inDb((sql) => sql.exec("SELECT * FROM exercise_photos").toArray())).toEqual([]);
   });
 
+  it("takes the color out of a PNG whatever row filters it uses", () => {
+    // 3x5 RGB, one row per filter type, written by hand; the pixels are red, green and blue on every row.
+    const pixels = [255, 0, 0, 0, 255, 0, 0, 0, 255];
+    const at = (x: number) => (x < 0 ? 0 : pixels[x]);
+    const guess = [() => 0, (x: number) => at(x - 3), (x: number) => pixels[x], (x: number) => (at(x - 3) + pixels[x]) >> 1, (x: number) => pixels[x]];
+    const rows = guess.flatMap((g, y) => [y, ...pixels.map((v, x) => (v - g(x)) & 255)]);
+    const box = (type: string, data: Uint8Array) => {
+      const b = Buffer.concat([Buffer.alloc(4), Buffer.from(type), data, Buffer.alloc(4)]);
+      b.writeUInt32BE(data.length, 0);
+      return b;
+    };
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), box("IHDR", Buffer.from([0, 0, 0, 3, 0, 0, 0, 5, 8, 2, 0, 0, 0])), box("IDAT", deflateSync(Buffer.from(rows))), box("IEND", Buffer.alloc(0))]);
+    const out = Buffer.from(blackAndWhite(png));
+    const idat = out.indexOf("IDAT");
+    const raw = inflateSync(out.subarray(idat + 4, idat + 4 + out.readUInt32BE(idat - 4)));
+    // Stored as differences from the pixel on the left: 54, 182 and 18 are the grays of red, green and blue.
+    for (let y = 0; y < 5; y++) expect([...raw.subarray(y * 10, y * 10 + 10)]).toEqual([1, 54, 54, 54, 128, 128, 128, 92, 92, 92]);
+    expect(() => blackAndWhite(new Uint8Array([1, 2, 3]))).toThrow("unsupported png");
+  });
+
   it("sends the photo only to OpenAI with the person's key and explains errors without the provider's text", async () => {
     let sent: { url: string; form: FormData; auth: string | null } | undefined;
     const png = btoa("fake");
-    const result = await editImage(OPENAI, new Blob([new Uint8Array([1])], { type: "image/jpeg" }), { prompt: iconPrompt("studio"), size: "1024x1024" }, async (url, init) => {
+    const result = await editImage(OPENAI, new Blob([new Uint8Array([1])], { type: "image/jpeg" }), { prompt: ICON_PROMPT, size: "1024x1024" }, async (url, init) => {
       sent = { url: String(url), form: init!.body as FormData, auth: new Headers(init!.headers).get("authorization") };
       return Response.json({ data: [{ b64_json: png }], usage: { output_tokens: 1000 } });
     });
     expect(sent!.url).toBe("https://api.openai.com/v1/images/edits");
     expect(sent!.auth).toBe(`Bearer ${OPENAI}`);
-    expect(sent!.form.get("prompt")).toContain("clearly recognizable");
+    expect(sent!.form.get("prompt")).toContain("instantly recognizable");
     expect(new TextDecoder().decode(result.bytes)).toBe("fake");
     expect(result.usd).toBeCloseTo(0.03);
     await expect(editImage("", new Blob(), {})).rejects.toBeInstanceOf(ImagesError);

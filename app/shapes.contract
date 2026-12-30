@@ -557,7 +557,6 @@ shape SetupView
   icon: string
   iconWorking: bool
   iconId: string
-  iconStyle: string
   iconError: string
   iconPhotos: bool
 

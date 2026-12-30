@@ -17,7 +17,7 @@ Types: `setup.ts` and `profile.ts`. Every route here answers with the whole `Set
 - `GET /v1/setup`: `done` is false until the first `PUT`, and the app then opens the setup instead of its tabs. Keys come only as `source` and `last4`.
 - `PUT /v1/setup` with a complete `Profile`: name, goal, note for the coach, targets, equipment and the training plan. The coach, missions, meal plan and Fitko read it from there.
 - `PUT /v1/keys/:provider` with `{ key }`, provider `openai` or `anthropic`. The server lists the provider's models with the key, which is free, and stores it encrypted with a key derived from `MOG_TOKEN`. A key the provider refuses gets 400 with a Czech reason. `DELETE` removes it. A stored key wins over the Worker's secret.
-- `POST /v1/icon` with `IconRequest`: the portrait is uploaded first as media (JPEG or PNG) and needs an OpenAI key. The icon is drawn in the background and announced by `changed: ['settings']`. The portrait is deleted when the job ends. 409 while another icon is being made.
+- `POST /v1/icon` with `IconRequest`: the portrait is uploaded first as media (JPEG or PNG) and needs an OpenAI key. Every icon has the same black-and-white look. The server keeps a color original for the exercise pictures, which no route serves. The icon is drawn in the background and announced by `changed: ['settings']`. The portrait is deleted when the job ends. 409 while another icon is being made.
 - `PATCH /v1/icon` with `{ photos }` turns exercise pictures with the person's likeness on or off. Each picture is a paid request.
 - `DELETE /v1/icon` removes the icon, a waiting portrait and all exercise pictures with the likeness.
 

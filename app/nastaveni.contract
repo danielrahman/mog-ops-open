@@ -262,6 +262,14 @@ component KeysPage
     column gap=16
       for k in [keys.filter(x => x.provider == "openai"), keys.filter(x => x.provider != "openai")].flat() key=k.provider
         KeyCard(row=k, typed=(k.provider == "openai" ? openaiTyped : anthropicTyped), typeKey=typeKey, busy=busy, checking=(pending(kept) and sentFor == k.provider), error=(sentFor == k.provider and not pending(kept) ? error : ""), keep=keep, drop=drop)
+      Card()
+        text "Máš předplatné? Vyzvedni si kredit" font="-exact-headline"
+        text "ChatGPT Pro a Business i Claude Max, Ultra a Team mají v ceně měsíční kredit na API. Připoj ho k organizaci a klíč vytvoř ve stejné." font="-exact-subheadline" color="ink.soft"
+        row gap="0 20px" flex-wrap="wrap"
+          link href="https://chatgpt.com/settings/billing" min-height=44 display="flex" align-items="center"
+            text "Kredit OpenAI" color="coach.ink"
+          link href="https://claude.ai/settings/billing" min-height=44 display="flex" align-items="center"
+            text "Kredit Anthropic" color="coach.ink"
       text "Klíč se uloží zašifrovaný na tvém serveru a zpátky do aplikace se nikdy neposílá. Platíš přímo poskytovateli podle spotřeby. Nastav si u něj měsíční limit."
         font="-exact-footnote" color="ink.soft"
 
@@ -312,12 +320,10 @@ component IconPage
     face: string
     changed: action
   state picked: StagedPhoto[] = []
-  state stylePicked = ""
   state consent = false
   mutation asked as shape Reply then afterAsk
   mutation switched as shape Reply then afterSwitch
   mutation removed as shape Reply then afterSwitch
-  derive style = stylePicked != "" ? stylePicked : setup.iconStyle != "" ? setup.iconStyle : "studio"
   derive portrait = match first(picked) { case some(p) => p.path, case none => "" }
   derive working = setup.iconWorking or pending(asked)
   derive error = match asked { case some(r) => (r.ok ? setup.iconError : r.error), case none => (failed(asked) ? "Ikonu se nepodařilo vytvořit. Zkus to znovu." : setup.iconError) }
@@ -329,15 +335,13 @@ component IconPage
   action portraitPicked(files: Picked[])
     if files.length > 0
       picked = files.slice(0, 1).map(f => StagedPhoto(path=f.path, type=f.type))
-  action pickStyle(v: string)
-    stylePicked = v
   action setConsent(on: bool)
     consent = on
   action create
     match first(picked)
       case some(p)
         if consent and not working
-          send asked = makeIcon(server, p.path, p.type, style, consent)
+          send asked = makeIcon(server, p.path, p.type, consent)
       case none
         choosePhoto()
   action afterAsk
@@ -371,7 +375,7 @@ component IconPage
               column position="absolute" inset=0 background-color="scrim" align-items="center" justify-content="center" gap=10
                 progress aria-label="Tvořím ikonu" 
                 text "Tvořím ikonu" color="on.scrim" font-weight=600
-          text (working ? "Trvá to asi minutu. Můžeš pokračovat, doběhne to i bez tebe." : face != "" and portrait == "" ? "Tohle jsi ty v MOG OPS." : portrait != "" ? "Vyber styl a potvrď." : "Obličej zepředu, dobré světlo, jen ty na fotce.")
+          text (working ? "Trvá to asi minutu. Můžeš pokračovat, doběhne to i bez tebe." : face != "" and portrait == "" ? "Tohle jsi ty v MOG OPS." : portrait != "" ? "Potvrď a jdeme na to." : "Obličej zepředu, dobré světlo, jen ty na fotce.")
             color="ink.soft" text-align="center" font="-exact-subheadline" role="status" testId="icon-status"
           if not working
             button press=choosePhoto buttonStyle="bordered" min-height=44 disabled=(not setup.hasOpenai) testId="icon-pick"
@@ -381,11 +385,6 @@ component IconPage
           text "Ikonu kreslí OpenAI. Nejdřív připoj klíč OpenAI." color="fire.ink" background-color="fire.bg" padding=12 border-radius=10 font="-exact-subheadline" testId="icon-needs-key"
       if portrait != "" and not working
         Card()
-          text "Styl" font="-exact-headline" id="icon-style-label"
-          row role="radiogroup" appearance="none" aria-labelledby="icon-style-label" gap=8
-            Choice(id="style-studio", label="Studio", detail="jako fotka", on=(style == "studio"), press=pickStyle("studio"))
-            Choice(id="style-comic", label="Komiks", detail="kresba", on=(style == "comic"), press=pickStyle("comic"))
-            Choice(id="style-clay", label="Figurka", detail="3D postavička", on=(style == "clay"), press=pickStyle("clay"))
           row gap=12 align-items="center"
             text "Na fotce jsem já, je mi aspoň 18 a souhlasím, že se pošle do OpenAI." flex=1 font="-exact-subheadline" id="icon-consent-label"
             input type="checkbox" switch checked=consent change=setConsent aria-labelledby="icon-consent-label" testId="icon-consent"
