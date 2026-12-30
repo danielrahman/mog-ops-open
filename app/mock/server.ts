@@ -48,6 +48,14 @@ const newSetup = (done: boolean): Setup => ({
 });
 const setups: Record<string, Setup> = { ready: newSetup(true), fresh: newSetup(false) };
 const progress = clone<Progress>(progressJson);
+progress.targets = {
+  goal: 'cut',
+  now: { kcal: 2300, p: 150, c: 264, f: 72, fiber: 29 },
+  advice: {
+    state: 'change', kcal: 2150, used: { low: 2350, high: 2650 }, perWeek: -0.1,
+    reason: 'Za 21 dní jíš průměrně 2 390 kcal a váha se mění o -0,1 kg týdně, takže vydáš asi 2 350-2 650 kcal denně. Na pomalé hubnutí navrhuju 2 150 místo 2 300 kcal.',
+  },
+};
 if (progress.checkin) progress.checkin.days = [7, 8, 9, 10, 11, 12, 13].map(d => ({ dayKey: `2026-12-${String(d).padStart(2, '0')}`, logged: d !== 10 }));
 if (progress.checkin.days) progress.checkin.detail = {
   todayOpen: true, targets: today.targets, workoutTarget: 3,
@@ -706,6 +714,12 @@ async function route(req: Request, url: URL): Promise<Response> {
   }
 
   if (path === '/v1/progress' && m === 'GET') return json(200, progress);
+  if (path === '/v1/targets' && m === 'PATCH') {
+    const { kcal } = await body<{ kcal?: number }>(req);
+    if (typeof kcal !== 'number' || kcal < 1200 || kcal > 6000) return fail(400, 'bad_request', 'Cíl nemá správný tvar.');
+    progress.targets = { goal: 'cut', now: { ...progress.targets!.now, kcal }, advice: { state: 'hold', reason: 'Cíl se měnil nebo potvrdil před pár dny, další úpravu navrhnu nejdřív po týdnu.', used: { low: 2350, high: 2650 }, perWeek: -0.1, kcal: null } };
+    return json(200, progress);
+  }
   if (path === '/v1/settings' && m === 'GET') return json(200, settings);
   if (path === '/v1/settings' && m === 'PATCH') {
     const p = await body<SettingsPatch>(req);

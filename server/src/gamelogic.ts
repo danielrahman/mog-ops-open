@@ -366,20 +366,12 @@ export function verdict(input: {
   daysSinceStart: number;
   daysLogged: number;
   avgP: number;
-  weeklyChanges: (number | null)[]; // newest first: trend change over the last week, the week before
-  goal: Goal;
+  proposed: number | null; // kcal, from targetAdvice
   proteinMin: number;
 }): { tone: "ok" | "adjust"; label: string } {
   if (input.daysSinceStart < 14) return { tone: "ok", label: "Sbíráme data, beze změny" };
   if (input.daysLogged < 4) return { tone: "ok", label: "Málo dat, beze změny" };
-  const [w0, w1] = input.weeklyChanges;
-  if (w0 !== null && w1 !== null && w0 !== undefined && w1 !== undefined) {
-    // A cut expects 0.2-0.5 kg down a week, keeping weight nothing beyond 0.3 kg, a bulk 0.1-0.4 kg up. Two weeks in a
-    // row outside the band change the food, a single one does not.
-    const [least, most] = { cut: [-0.7, 0], keep: [-0.3, 0.3], gain: [0, 0.5] }[input.goal];
-    if ((w0 < least && w1 < least) || (input.goal === "gain" && w0 <= least && w1 <= least)) return { tone: "adjust", label: "Přidat 150-200 kcal denně" };
-    if ((w0 > most && w1 > most) || (input.goal === "cut" && w0 >= most && w1 >= most)) return { tone: "adjust", label: "Ubrat 150-200 kcal denně" };
-  }
+  if (input.proposed !== null) return { tone: "adjust", label: `Navrhuju ${input.proposed.toString().replace(/\B(?=\d{3}$)/, " ")} kcal denně` };
   if (input.avgP < input.proteinMin) return { tone: "adjust", label: "Přidat bílkoviny" };
   return { tone: "ok", label: "Příjem beze změny" };
 }

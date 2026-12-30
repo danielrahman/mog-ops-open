@@ -172,6 +172,7 @@ const sources: Sources = {
     activity(storage, (type, start, end) => healthStatistics({ type, start, end, interval: 'P1D' }), now, offset, zone, full),
   removeActivity: (_args, _store, storage) => clearActivity(storage),
   loadProgress: async ([server], store) => progressView(server, await getJson<Progress>(store, server, '/v1/progress')),
+  setTarget: async ([server, kcal], store) => reply(await call<Progress>(store, server, 'PATCH', '/v1/targets', { kcal })),
 
   // ---------- Mozek ----------
   loadSettings: async ([server], store) => settingsView(server, await getJson<Settings>(store, server, '/v1/settings')),
@@ -192,7 +193,7 @@ const sources: Sources = {
 
   // ---------- setup: profile, keys, the mog icon, the plan ----------
   loadSetup: ([server], store) => loadSetup(store, server),
-  suggestTargets: ([kg, goal]) => suggest(kg, goal),
+  suggestTargets: ([kg, cm, born, sex, activity, goal, now]) => suggest(kg, cm, born, sex, activity, goal, now),
   planDraft: ([saved, gear, days, edits]) => planDraft(saved, gear, days, edits),
   saveSetup: ([server, ...profile], store) => saveSetup(store, server, ...profile),
   saveKey: ([server, provider, key], store) => saveKey(store, server, provider, key),

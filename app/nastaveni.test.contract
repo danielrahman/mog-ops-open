@@ -17,6 +17,15 @@ test "a new server is set up page by page and then opens Dnes"
   clock data
   expect text "setup-kcal" == "2450"
   expect text "setup-protein" == "125"
+  type "setup-height" "180"
+  type "setup-born" "1996"
+  tap "sex-m"
+  tap "activity-mid"
+  clock settle
+  expect text "setup-kcal" == "2800"
+  type "setup-height" ""
+  clock settle
+  expect text "setup-kcal" == "2450"
   type "setup-protein" "130"
   tap "setup-next"
   expect text "setup-title" == "Připoj AI"

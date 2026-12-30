@@ -634,7 +634,13 @@ export function progressView(server: string, p: Progress): ProgressView {
     avgP: c && count ? grams(c.avgP) : '',
     ...weekDetail(c),
     verdictTone: c?.verdict.tone ?? '',
-    verdict: c && (c.verdict.tone === 'adjust' || count >= 4) ? c.verdict.label : '',
+    // A proposed target has its own card with buttons.
+    verdict: c && !p.targets?.advice.kcal && (c.verdict.tone === 'adjust' || count >= 4) ? c.verdict.label : '',
+    target: p.targets ? `${kcal(p.targets.now.kcal)} · ${grams(p.targets.now.p)} bílkovin` : '',
+    targetWhy: (p.targets?.advice.reason ?? '').replace(/(\d) (?=\d{3})/g, '$1\u00a0'), // numbers stay on one line
+    targetKcal: p.targets?.now.kcal ?? 0,
+    proposedKcal: p.targets?.advice.kcal ?? 0,
+    proposed: p.targets?.advice.kcal ? kcal(p.targets.advice.kcal).replace(/\s*kcal$/, '') : '',
     summary: c?.summary ?? '',
     hasWeight: pts.length > 1,
     weightLatest: p.weight.latest !== null ? `${dec(p.weight.latest)} kg` : '',

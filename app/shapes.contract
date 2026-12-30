@@ -494,6 +494,13 @@ shape ProgressView
   endY: number
   grid: GridLine[]
   strength: StrengthRow[]
+  // The daily target and what the diary says about it; empty on older servers.
+  target: string
+  targetWhy: string
+  targetKcal: number
+  // The proposed one, 0 when there is nothing to change; `proposed` is the same number as text.
+  proposedKcal: number
+  proposed: string
 
 // ---------- Mozek ----------
 
@@ -565,6 +572,12 @@ shape SetupView
   note: string
   kcal: string
   protein: string
+  // For the first estimate; empty when the person did not say.
+  kg: string
+  cm: string
+  born: string
+  sex: string
+  activity: string
   gear: string
   planJson: string
   targetsJson: string
@@ -582,6 +595,8 @@ shape Suggested
   ok: bool
   kcal: string
   protein: string
+  // Where the numbers come from, or what to check.
+  note: string
 
 shape LiftOption
   name: string

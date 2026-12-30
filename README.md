@@ -40,6 +40,7 @@ Stejně se nakreslí i cviky, které trénuješ. Bez fotky uvidíš kreslené il
 - **Jídlo:** odhadne kalorie a živiny, restauraci nebo výrobek dohledá na webu a přečte i etiketu.
 - **Trénink:** 876 cviků s českým návodem, 691 z nich s obrázkem. Plán na míru, zápis na ťuknutí, pauzy a rekordy.
 - **Kouč:** poradí, co sníst dál a kolik si příště naložit.
+- **Denní cíl:** po dvou až třech týdnech ho přepočítá podle toho, co opravdu jíš a vážíš. O změně rozhoduješ ty.
 
 ## Jak to spustit
 

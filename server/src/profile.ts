@@ -1,7 +1,7 @@
 // The stored profile: reading it, and checking what the setup sends.
-import { DEFAULT_PROFILE, LETTERS, proteinRange, type Gear, type Goal, type PlanDay, type PlanExercise, type Profile, type Targets } from "../../spec/profile";
+import { DEFAULT_PROFILE, LETTERS, proteinRange, type Activity, type Body, type Gear, type Goal, type PlanDay, type PlanExercise, type Profile, type Sex, type Targets } from "../../spec/profile";
 import { canonicalExercise } from "./plan";
-import { getKv } from "./store";
+import { getKv, setKv } from "./store";
 import { isRecord, plainDashes } from "./util";
 
 export const PROFILE_KEY = "profile";
@@ -14,6 +14,8 @@ export const setupDone = (sql: SqlStorage): boolean => getKv(sql, PROFILE_KEY) !
 export function profileOf(sql: SqlStorage): Profile {
   return getKv<Profile>(sql, PROFILE_KEY) ?? DEFAULT_PROFILE;
 }
+
+export const saveTargets = (sql: SqlStorage, goal: Goal, targets: Targets): void => setKv(sql, PROFILE_KEY, { ...profileOf(sql), goal, targets });
 
 const int = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 const line = (v: unknown, max: number): string | null =>
@@ -35,6 +37,16 @@ function targetsFromBody(value: unknown): Targets | string {
     out[key] = value[key];
   }
   return { ...(out as Omit<Targets, "proteinRange">), proteinRange: proteinRange(out.p) };
+}
+
+function bodyFromBody(value: unknown): Body | string {
+  if (!isRecord(value)) return "Neplatné údaje o těle.";
+  const { kg, cm, birthYear, sex, activity } = value;
+  if (typeof kg !== "number" || !(kg >= 35 && kg <= 300)) return "Váha musí být 35-300 kg.";
+  if (!int(cm, 120, 230)) return "Výška musí být 120-230 cm.";
+  if (!int(birthYear, 1920, new Date().getUTCFullYear() - 13)) return "Zkontroluj rok narození.";
+  if (!["m", "f", "x"].includes(sex as string) || !["low", "mid", "high"].includes(activity as string)) return "Neplatné údaje o těle.";
+  return { kg, cm, birthYear, sex: sex as Sex, activity: activity as Activity };
 }
 
 function planFromBody(value: unknown): PlanDay[] | string {
@@ -71,5 +83,7 @@ export function profileFromBody(body: unknown): Profile | string {
   if (typeof targets === "string") return targets;
   const plan = planFromBody(body.plan);
   if (typeof plan === "string") return plan;
-  return { name, note, goal: body.goal as Goal, gear: body.gear as Gear, targets, plan };
+  const measures = body.body === undefined ? undefined : bodyFromBody(body.body);
+  if (typeof measures === "string") return measures;
+  return { name, note, goal: body.goal as Goal, gear: body.gear as Gear, targets, ...(measures ? { body: measures } : {}), plan };
 }

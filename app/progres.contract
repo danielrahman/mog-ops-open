@@ -1,5 +1,5 @@
 // Progres: the weekly check-in, strength and the weight trend.
-use Activity, ProgressView from "./shapes.contract"
+use Activity, ProgressView, Reply from "./shapes.contract"
 use Card, ExpandIcon from "./parts.contract"
 
 component ProgresScreen
@@ -27,6 +27,18 @@ component ProgresScreen
     showDays = not showDays
   action reload
     refresh progress
+  // Taking the proposed target, or confirming the current one for a week.
+  mutation targeted as shape Reply refreshes progress then afterTarget
+  derive targetError = match targeted { case some(r) => r.error, case none => (failed(targeted) ? "Cíl se nepodařilo uložit. Zkus to znovu." : "") }
+  action setTargetTo(kcal: number)
+    if not pending(targeted)
+      send targeted = setTarget(server, kcal)
+  action afterTarget
+    match targeted
+      case some(r)
+        haptic(r.ok ? "success" : "error")
+      case none
+        haptic("error")
   view
     header display="flex" align-items="center" gap=8 padding="8px 16px"
       text "Progres" role="heading" aria-level=2 flex=1
@@ -153,6 +165,20 @@ component ProgresScreen
             Card()
               text "První týden" font="-exact-headline"
               text "Začni jídlem nebo tréninkem. Den se sám uzavře v 9 ráno a pak tu uvidíš první souhrn." color="ink.soft"
+          if progress.target != ""
+            Card()
+              row align-items="baseline" gap=8 flex-wrap="wrap"
+                text "Denní cíl" font="-exact-headline" flex="1 1 5rem" role="heading" aria-level=2
+                text progress.target font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" testId="target-now"
+              text progress.targetWhy color="ink.soft" font="-exact-subheadline" testId="target-why"
+              if progress.proposedKcal > 0
+                row gap=8 flex-wrap="wrap"
+                  button press=setTargetTo(progress.proposedKcal) disabled=pending(targeted) buttonStyle="filled" accent-color="primary" min-height=44 flex="2 1 9rem" testId="target-take"
+                    text `Změnit na ${progress.proposed}`
+                  button press=setTargetTo(progress.targetKcal) disabled=pending(targeted) buttonStyle="bordered" min-height=44 flex="1 1 5rem" testId="target-keep"
+                    text "Nechat"
+              if targetError != ""
+                text targetError color="danger.ink" font="-exact-footnote" role="alert" testId="target-error"
           if progress.strength.length > 0
             Card()
               column gap=4

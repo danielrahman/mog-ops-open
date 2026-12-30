@@ -224,6 +224,22 @@ test "Progres shows the check-in, strength and the weight, without looks"
   expect tree missing "routine-skin"
   expect tree missing "looks"
 
+test "Progres proposes a new daily target and one tap takes it"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-progres"
+  clock data
+  expect tree has "target-why"
+  expect tree has "target-keep"
+  tap "target-take"
+  clock data
+  clock data
+  expect tree missing "target-take"
+  expect tree missing "target-error"
+  expect text "target-why" == "Cíl se měnil nebo potvrdil před pár dny, další úpravu navrhnu nejdřív po týdnu."
+
 test "an offline message waits in the outbox, then goes out"
   type "conn-token" "mog-dev"
   tap "conn-save"

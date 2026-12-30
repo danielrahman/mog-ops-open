@@ -1,7 +1,7 @@
 // The setup. On a new server it stands in Dnes's place and leads through five pages: you, the API keys, the mog icon,
 // the exercises and a last look. Later each page opens on its own from Mozek. Nothing is saved until the last button,
 // except a key and the icon, which act at once.
-use SetupView, Suggested, PlanDraft, DraftDay, DraftLift, LiftOption, KeyRow, MediaFile, ArtFiles, StagedPhoto, Reply, drawn from "./shapes.contract"
+use Time, SetupView, Suggested, PlanDraft, DraftDay, DraftLift, LiftOption, KeyRow, MediaFile, ArtFiles, StagedPhoto, Reply, drawn from "./shapes.contract"
 use ExerciseFinder from "./cviky.contract"
 use Card, CoachAvatar, ExpandIcon, Tag from "./parts.contract"
 
@@ -29,7 +29,7 @@ component SetupScreen
   // ---------- you ----------
   state nameEdited = false
   state nameTyped = ""
-  state weight = ""
+  state weightEdited = false
   state goalPicked = ""
   state kcalEdited = false
   state kcalTyped = ""
@@ -37,23 +37,57 @@ component SetupScreen
   state proteinTyped = ""
   state noteEdited = false
   state noteTyped = ""
-  resource suggested = suggestTargets(weight, goal) as shape Suggested else empty()
+  // A saved target stays as it is until something behind the estimate changes.
+  state measured = false
+  state weightTyped = ""
+  state heightEdited = false
+  state heightTyped = ""
+  state bornEdited = false
+  state bornTyped = ""
+  state sexPicked = ""
+  state activityPicked = ""
+  resource time = exactTime() as shape Time
+  derive now = round(time.epochAtZero)
+  derive weight = weightEdited ? weightTyped : setup.kg
+  derive height = heightEdited ? heightTyped : setup.cm
+  derive born = bornEdited ? bornTyped : setup.born
+  derive sex = sexPicked != "" ? sexPicked : setup.sex
+  derive activity = activityPicked != "" ? activityPicked : setup.activity
+  resource suggestion = suggestTargets(weight, height, born, sex, activity, goal, now) as shape Suggested else empty()
+  derive suggested = measured and suggestion.ok
   derive name = nameEdited ? nameTyped : setup.name
   derive goal = goalPicked != "" ? goalPicked : setup.goal
   derive note = noteEdited ? noteTyped : setup.note
-  derive kcal = kcalEdited ? kcalTyped : suggested.ok ? suggested.kcal : setup.kcal
-  derive protein = proteinEdited ? proteinTyped : suggested.ok ? suggested.protein : setup.protein
+  derive kcal = kcalEdited ? kcalTyped : suggested ? suggestion.kcal : setup.kcal
+  derive protein = proteinEdited ? proteinTyped : suggested ? suggestion.protein : setup.protein
   action typeName(v: string)
     nameEdited = true
     nameTyped = v
   action typeWeight(v: string)
-    weight = v
+    weightEdited = true
+    weightTyped = v
+    remeasure()
+  action typeHeight(v: string)
+    heightEdited = true
+    heightTyped = v
+    remeasure()
+  action typeBorn(v: string)
+    bornEdited = true
+    bornTyped = v
+    remeasure()
+  action pickSex(v: string)
+    sexPicked = v
+    remeasure()
+  action pickActivity(v: string)
+    activityPicked = v
+    remeasure()
+  action remeasure
+    measured = true
     kcalEdited = false
     proteinEdited = false
   action pickGoal(v: string)
     goalPicked = v
-    kcalEdited = false
-    proteinEdited = false
+    remeasure()
   action typeKcal(v: string)
     kcalEdited = true
     kcalTyped = v
@@ -103,7 +137,7 @@ component SetupScreen
   derive saveError = match saved { case some(r) => r.error, case none => (failed(saved) ? "Nastavení se nepodařilo uložit. Zkus to znovu." : "") }
   action save
     if not pending(saved)
-      send saved = saveSetup(server, name, goal, note, kcal, protein, gear, plan.json, setup.targetsJson)
+      send saved = saveSetup(server, name, goal, note, kcal, protein, gear, plan.json, setup.targetsJson, weight, height, born, sex, activity, now)
   action afterSave
     match saved
       case some(r)
@@ -132,8 +166,9 @@ component SetupScreen
             if not finding
               text pageLead(page) color="ink.soft"
           if page == "profil"
-            ProfilePage(name=name, weight=weight, goal=goal, kcal=kcal, protein=protein, estimated=(suggested.ok and not kcalEdited and not proteinEdited),
-              typeName=typeName, typeWeight=typeWeight, pickGoal=pickGoal, typeKcal=typeKcal, typeProtein=typeProtein)
+            ProfilePage(name=name, weight=weight, goal=goal, kcal=kcal, protein=protein, height=height, born=born, sex=sex, activity=activity,
+              estimate=(kcalEdited or proteinEdited ? "Vlastní čísla. Kouč je po dvou až třech týdnech porovná se skutečností." : measured or setup.kg == "" ? suggestion.note : "Uložený cíl. Když něco změníš, navrhnu nový."),
+              typeHeight=typeHeight, typeBorn=typeBorn, pickSex=pickSex, pickActivity=pickActivity, typeName=typeName, typeWeight=typeWeight, pickGoal=pickGoal, typeKcal=typeKcal, typeProtein=typeProtein)
           if page == "klice"
             KeysPage(server=server, keys=setup.keys, changed=changed)
           if page == "ikona"
@@ -192,7 +227,15 @@ component ProfilePage
     goal: string
     kcal: string
     protein: string
-    estimated: bool
+    height: string
+    born: string
+    sex: string
+    activity: string
+    estimate: string
+    typeHeight: action
+    typeBorn: action
+    pickSex: action
+    pickActivity: action
     typeName: action
     typeWeight: action
     pickGoal: action
@@ -203,6 +246,19 @@ component ProfilePage
       Card()
         Field(id="setup-name", label="Jak ti říkat", value=name, unit="", mode="text", hint="Přezdívka", change=typeName)
         Field(id="setup-weight", label="Váha", value=weight, unit="kg", mode="decimal", hint="80", change=typeWeight)
+        Field(id="setup-height", label="Výška", value=height, unit="cm", mode="numeric", hint="180", change=typeHeight)
+        Field(id="setup-born", label="Rok narození", value=born, unit="", mode="numeric", hint="1996", change=typeBorn)
+        text "Pohlaví" id="setup-sex-label"
+        row role="radiogroup" appearance="none" aria-labelledby="setup-sex-label" gap=8
+          Choice(id="sex-m", label="Muž", detail="", on=(sex == "m"), press=pickSex("m"))
+          Choice(id="sex-f", label="Žena", detail="", on=(sex == "f"), press=pickSex("f"))
+          Choice(id="sex-x", label="Neuvádět", detail="", on=(sex == "x"), press=pickSex("x"))
+        text "Pohyb během dne" id="setup-activity-label"
+        row role="radiogroup" appearance="none" aria-labelledby="setup-activity-label" gap=8
+          Choice(id="activity-low", label="Sedím", detail="kancelář, auto", on=(activity == "low"), press=pickActivity("low"))
+          Choice(id="activity-mid", label="Chodím", detail="kolem 10 000 kroků", on=(activity == "mid"), press=pickActivity("mid"))
+          Choice(id="activity-high", label="Makám", detail="fyzická práce", on=(activity == "high"), press=pickActivity("high"))
+        text "Výška, rok a pohlaví slouží jen k prvnímu odhadu kalorií. Zůstanou na tvém serveru." font="-exact-footnote" color="ink.soft"
       Card()
         text "Cíl" font="-exact-headline" id="setup-goal-label"
         row role="radiogroup" appearance="none" aria-labelledby="setup-goal-label" gap=8
@@ -213,7 +269,7 @@ component ProfilePage
         text "Denní cíle" font="-exact-headline"
         Field(id="setup-kcal", label="Energie", value=kcal, unit="kcal", mode="numeric", hint="2300", change=typeKcal)
         Field(id="setup-protein", label="Bílkoviny", value=protein, unit="g", mode="numeric", hint="150", change=typeProtein)
-        text (estimated ? "Hrubý odhad podle váhy a cíle. Uprav ho, jestli svoje čísla znáš. Týdenní souhrn ti pak řekne, jestli přidat, nebo ubrat." : "Zadej váhu a čísla navrhnu, nebo si napiš vlastní.") font="-exact-footnote" color="ink.soft" testId="setup-estimate"
+        text estimate font="-exact-footnote" color="ink.soft" testId="setup-estimate"
         text "Aplikace nenahrazuje lékaře. Při nemoci, v těhotenství nebo s poruchou příjmu potravy si cíle nastav s odborníkem." font="-exact-footnote" color="ink.soft"
 
 component Field

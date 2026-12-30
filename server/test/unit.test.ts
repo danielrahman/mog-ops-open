@@ -237,13 +237,12 @@ describe("weight trend and weekly verdict", () => {
     const trend = weightTrend(pts);
     expect(trend.map((t) => t.kg)).toEqual([80, 79.8, 79.4]);
     expect(trendChange(trend, 7)).toBe(-0.6);
-    const week = { goal: "cut" as const, proteinMin: TARGETS.proteinRange[0] };
-    expect(verdict({ ...week, daysSinceStart: 10, daysLogged: 7, avgP: 140, weeklyChanges: [-0.5, -0.5] }).label).toBe("Sbíráme data, beze změny");
-    expect(verdict({ ...week, daysSinceStart: 20, daysLogged: 6, avgP: 140, weeklyChanges: [-0.4, -0.35] }).label).toBe("Příjem beze změny");
-    expect(verdict({ ...week, daysSinceStart: 20, daysLogged: 6, avgP: 140, weeklyChanges: [-0.8, -0.75] }).label).toBe("Přidat 150-200 kcal denně");
-    expect(verdict({ ...week, daysSinceStart: 20, daysLogged: 6, avgP: 140, weeklyChanges: [-0.8, -0.3] }).label).toBe("Příjem beze změny");
-    expect(verdict({ ...week, daysSinceStart: 20, daysLogged: 6, avgP: 140, weeklyChanges: [0.1, 0] }).label).toBe("Ubrat 150-200 kcal denně");
-    expect(verdict({ ...week, daysSinceStart: 20, daysLogged: 6, avgP: 110, weeklyChanges: [-0.3, -0.1] }).label).toBe("Přidat bílkoviny");
+    const week = { daysSinceStart: 20, daysLogged: 6, avgP: 140, proposed: null, proteinMin: TARGETS.proteinRange[0] };
+    expect(verdict({ ...week, daysSinceStart: 10, proposed: 2150 }).label).toBe("Sbíráme data, beze změny");
+    expect(verdict({ ...week, daysLogged: 3, proposed: 2150 }).label).toBe("Málo dat, beze změny");
+    expect(verdict(week)).toEqual({ tone: "ok", label: "Příjem beze změny" });
+    expect(verdict({ ...week, proposed: 2150 })).toEqual({ tone: "adjust", label: "Navrhuju 2 150 kcal denně" });
+    expect(verdict({ ...week, avgP: 110 }).label).toBe("Přidat bílkoviny");
   });
 });
 

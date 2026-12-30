@@ -36,6 +36,7 @@ import {
 } from "./store";
 import { addDays, czechDate, dayKeyOf, daysBetween, hhmm, isoLocal, localToMs, WEEKDAY_LONG, WEEKDAY_TITLE, weekdayIndex } from "./time";
 import { mealPlan } from "./mealplan";
+import { targetsView } from "./targets";
 import { pantryForPlan } from "./pantry";
 import { czNum, plainDashes, round } from "./util";
 
@@ -416,6 +417,8 @@ export function buildProgress(sql: SqlStorage, now: number, weeklySummary: strin
   const all = allWorkouts(sql);
   const profile = profileOf(sql);
 
+  const target = targetsView(sql, now);
+
   let checkin: Progress["checkin"] = null;
   if (first) {
     const meals = mealsBetween(sql, windowStart, windowEnd);
@@ -438,16 +441,11 @@ export function buildProgress(sql: SqlStorage, now: number, weeklySummary: strin
     const daysLogged = totals.length;
     const avgKcal = daysLogged ? Math.round(totals.reduce((s, t) => s + t.kcal, 0) / daysLogged) : 0;
     const avgP = daysLogged ? Math.round(totals.reduce((s, t) => s + t.p, 0) / daysLogged) : 0;
-    const weekTrend = (endKey: string) => {
-      const upto = trend.filter((t) => t.dayKey <= endKey);
-      return trendChange(upto, 7);
-    };
     const v = verdict({
       daysSinceStart: daysBetween(first, today),
       daysLogged,
       avgP,
-      weeklyChanges: [weekTrend(windowEnd), weekTrend(addDays(windowEnd, -7))],
-      goal: profile.goal,
+      proposed: target.advice.kcal,
       proteinMin: profile.targets.proteinRange[0],
     });
     checkin = {
@@ -501,6 +499,7 @@ export function buildProgress(sql: SqlStorage, now: number, weeklySummary: strin
     });
 
   return {
+    targets: target,
     checkin,
     weight: { points, trend, latest: points.length ? points[points.length - 1].kg : null, change4w: trendChange(trend, 28) },
     looks: { photos: [], routines: [] },

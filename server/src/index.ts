@@ -191,6 +191,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     case "progress":
       if (parts.length === 1 && method === "GET") return send(await stub.progress());
       break;
+    case "targets":
+      if (parts.length === 1 && method === "PATCH") {
+        const body = await readJson(request);
+        return body instanceof Response ? body : send(await stub.patchTargets(body.value));
+      }
+      break;
     case "brief":
       if (parts.length === 3 && method === "POST") return send(await stub.briefAction(a, b));
       break;

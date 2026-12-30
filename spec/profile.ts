@@ -3,20 +3,13 @@
 import { findExercise, inLibrary } from './exercises.ts';
 import { GROUPS, type Group } from './library.ts';
 import { TARGETS } from './game.ts';
+import type { Body, Goal, Targets } from './targets.ts';
 
-export type Goal = 'cut' | 'keep' | 'gain';
+export { proteinRange, startTargets, suggestTargets, targetsFrom, type Activity, type Body, type Goal, type Sex, type Targets } from './targets.ts';
+
 export type Gear = 'gym' | 'dumbbells' | 'bodyweight';
 export type PlanLetter = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export const LETTERS: PlanLetter[] = ['A', 'B', 'C', 'D', 'E', 'F'];
-
-export interface Targets {
-  kcal: number;
-  p: number;
-  c: number;
-  f: number;
-  fiber: number;
-  proteinRange: readonly [number, number]; // the mission counts from the first number
-}
 
 export interface PlanExercise {
   name: string;
@@ -37,6 +30,7 @@ export interface Profile {
   goal: Goal;
   note: string; // free text for the coach: tastes, limits, injuries
   targets: Targets;
+  body?: Body; // for the first estimate; absent when the person did not say
   gear: Gear;
   plan: PlanDay[];
 }
@@ -208,25 +202,6 @@ export function planTemplate(gear: Gear, days: 2 | 3 | 4): PlanDay[] {
     weekday: WEEKDAYS[days][i],
     exercises: exercises.map((x) => ({ ...x })),
   }));
-}
-
-// ---------- targets ----------
-
-const KCAL_PER_KG: Record<Goal, number> = { cut: 26, keep: 31, gain: 35 };
-
-/** The mission starts a little below the target, on a round number: 150 g gives 130-150 g. */
-export const proteinRange = (p: number): [number, number] => [Math.round((p * 0.87) / 5) * 5, p];
-
-/** Fat about 28 % of energy, the rest of it carbs. */
-export function targetsFrom(kcal: number, p: number): Targets {
-  const f = Math.round((kcal * 0.28) / 9);
-  return { kcal, p, f, c: Math.max(50, Math.round((kcal - 4 * p - 9 * f) / 4)), fiber: Math.max(20, Math.min(40, Math.round(kcal / 80))), proteinRange: proteinRange(p) };
-}
-
-/** A rough start from body weight alone. The weight trend corrects it later. */
-export function suggestTargets(kg: number, goal: Goal): Targets {
-  const kcal = Math.max(1500, Math.min(4500, Math.round((kg * KCAL_PER_KG[goal]) / 50) * 50));
-  return targetsFrom(kcal, Math.max(70, Math.min(220, Math.round((kg * 1.8) / 5) * 5)));
 }
 
 export const DEFAULT_PROFILE: Profile = {

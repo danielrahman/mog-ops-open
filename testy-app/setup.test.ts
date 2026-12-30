@@ -6,6 +6,7 @@ import { DEFAULT_PROFILE, planTemplate, type PlanDay } from './spec/profile.ts';
 import { exerciseView, guideNames } from './lib/exercises.ts';
 import { planDraft, suggest } from './lib/setup.ts';
 
+const NOW = Date.UTC(2026, 11, 30);
 const saved = JSON.stringify(DEFAULT_PROFILE.plan);
 const planOf = (draft: { json: string }) => JSON.parse(draft.json) as PlanDay[];
 
@@ -49,9 +50,31 @@ test('an alternative is never a lift the workout already has', () => {
 });
 
 test('targets are suggested only for a weight that makes sense', () => {
-  expect(suggest('80,5', 'cut')).toMatchObject({ ok: true });
-  for (const kg of ['', 'abc', '20', '500']) expect(suggest(kg, 'cut').ok).toBe(false);
-  expect(suggest('80', 'bulk').ok).toBe(false);
+  const byWeight = (kg: string, goal: string) => suggest(kg, '', '', 'x', 'low', goal, NOW);
+  expect(byWeight('80,5', 'cut')).toMatchObject({ ok: true });
+  for (const kg of ['', 'abc', '20', '500']) expect(byWeight(kg, 'cut').ok).toBe(false);
+  expect(byWeight('80', 'bulk').ok).toBe(false);
+});
+
+test('height, birth year, sex and movement sharpen the estimate', () => {
+  const kcal = (cm: string, born: string, sex: string, activity: string) => Number(suggest('80', cm, born, sex, activity, 'keep', NOW).kcal);
+  expect(kcal('180', '1996', 'm', 'low')).toBe(2500); // (800 + 1125 - 150 + 5) * 1.4 = 2492
+  expect(kcal('180', '1996', 'f', 'low')).toBeLessThan(kcal('180', '1996', 'm', 'low'));
+  expect(kcal('180', '1966', 'm', 'low')).toBeLessThan(kcal('180', '1996', 'm', 'low'));
+  expect(kcal('180', '1996', 'm', 'high')).toBeGreaterThan(kcal('180', '1996', 'm', 'mid'));
+  const typo = suggest('80', '18', '1996', 'm', 'low', 'keep', NOW);
+  expect(typo).toMatchObject({ ok: true, kcal: suggest('80', '', '', 'x', 'low', 'keep', NOW).kcal });
+  expect(typo.note).toContain('Zkontroluj výšku');
+});
+
+test('no weight loss for somebody slim or under 18', () => {
+  const same = (kg: string, born: string) => {
+    const cut = suggest(kg, '180', born, 'm', 'low', 'cut', NOW);
+    expect(cut.kcal).toBe(suggest(kg, '180', born, 'm', 'low', 'keep', NOW).kcal);
+    return cut.note;
+  };
+  expect(same('60', '1996')).toContain('vážíš málo');
+  expect(same('80', '2010')).toContain('Do 18 let');
 });
 
 test('every exercise has a cue and every illustration exists in both positions', () => {

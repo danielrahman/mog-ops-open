@@ -136,6 +136,7 @@ import {
   upcomingReminders,
   weightPoints,
 } from "./views";
+import { applyChange, changeFromBody, offerFor, targetsText, targetsView, type TargetChange } from "./targets";
 import { trendChange, weightTrend } from "./gamelogic";
 
 const ctxBg = BACKGROUND_CONTEXT;
@@ -782,6 +783,7 @@ export class Mog extends DurableObject<Env> {
       const w = getWorkout(this.sql, input.context.workoutId);
       if (w) extra += ` Uživatel mluví o tréninku ${w.id} (${w.title}).`;
     }
+    extra += await this.write(() => offerFor(this.sql, this.now(), row.request_id));
     // The ids let the coach read a photo at full resolution (read_photo), in this turn or a later one.
     const photoIds = input.kind === "photo" ? (input.mediaIds ?? []).filter((id) => id !== input.voiceMediaId) : [];
     if (photoIds.length === 1) extra += ` Fotka ${photoIds[0]}: vidíš zmenšený náhled, drobný text přečti v plném rozlišení přes read_photo.`;
@@ -1040,6 +1042,8 @@ export class Mog extends DurableObject<Env> {
       correctMeal: (key, args) => this.toolCorrectMeal(key, args),
       logWorkout: (key, args) => this.toolLogWorkout(key, args),
       logWeight: (key, args) => this.toolLogWeight(key, args),
+      getTargets: async () => ({ text: targetsText(this.sql, this.now()) }),
+      setTargets: (key, args) => this.toolSetTargets(key, args),
       remember: (key, args) => this.toolRemember(key, args.text),
       forget: (key, args) => this.toolForget(key, args.id),
       suggestNextMeal: (key, args) => this.toolSuggest(key, args),
@@ -1590,6 +1594,32 @@ export class Mog extends DurableObject<Env> {
     });
   }
 
+  private toolSetTargets(key: string, change: TargetChange): Promise<ToolOutcome> {
+    return this.toolTx(key, () => {
+      const { row, requestId } = this.turnRef();
+      if (row?.purpose !== "user" || !((JSON.parse(row.body) as InputRequest).text || row.transcript)) {
+        return { text: "Cíl můžu změnit jen na přání v textu nebo hlasovce.", isError: true };
+      }
+      if (change.kcal == null && change.protein == null && change.goal == null) return { text: "Chybí, co změnit.", isError: true };
+      const done = this.changeTargets(change, row.request_id);
+      if (typeof done === "string") return { text: `${done} Nic se nezměnilo.`, isError: true };
+      this.addChanged(requestId, ["today", "progress", "settings"], this.now());
+      const { before, after, goal } = done;
+      return { text: `Platí od dneška: ${after.kcal} kcal (předtím ${before.kcal}), bílkoviny ${after.p} g (předtím ${before.p}), sacharidy ${after.c} g, tuky ${after.f} g, vláknina ${after.fiber} g. Směr: ${GOAL_TEXT[goal]}.` };
+    });
+  }
+
+  /** Inside a write: changes the target and leaves a line about it in the conversation. */
+  private changeTargets(change: TargetChange, requestId?: string) {
+    const now = this.now();
+    const done = applyChange(this.sql, change, now);
+    if (typeof done !== "string" && (done.before.kcal !== done.after.kcal || done.before.p !== done.after.p)) {
+      const text = `Denní cíl ${czNum(done.after.kcal)} kcal a ${done.after.p} g bílkovin (předtím ${czNum(done.before.kcal)} kcal a ${done.before.p} g)`;
+      putEntry(this.sql, { seq: 0, id: newId("s"), at: isoLocal(now), type: "system", text }, now, requestId);
+    }
+    return done;
+  }
+
   private async toolRemember(key: string, text: string): Promise<ToolOutcome> {
     const clean = plainDashes(String(text ?? "").trim()).slice(0, 300);
     if (!clean) return { text: "Prázdná věc k zapamatování.", isError: true };
@@ -1837,7 +1867,11 @@ export class Mog extends DurableObject<Env> {
   async putProfile(body: unknown): Promise<RouteResult<Setup>> {
     const profile = profileFromBody(body);
     if (typeof profile === "string") return fail("bad_request", profile);
-    return this.setupChanged(["settings", "today", "training", "progress"], () => setKv(this.sql, PROFILE_KEY, profile));
+    return this.setupChanged(["settings", "today", "training", "progress"], () => {
+      const before = profileOf(this.sql);
+      // An app from before the body measures does not send them.
+      setKv(this.sql, PROFILE_KEY, { ...(before.body ? { body: before.body } : {}), ...profile });
+    });
   }
 
   async putKey(provider: string, body: unknown): Promise<RouteResult<Setup>> {
@@ -1970,6 +2004,20 @@ export class Mog extends DurableObject<Env> {
     });
     this.notify();
     return ok(toWorkout(w, allWorkouts(this.sql)));
+  }
+
+  /** The app's buttons on Progres: take the proposed target, or keep the current one for a week. */
+  async patchTargets(body: unknown): Promise<RouteResult<Progress>> {
+    const change = changeFromBody(body);
+    if (typeof change === "string") return fail("bad_request", change);
+    const done = await this.write(() => {
+      const result = this.changeTargets(change);
+      if (typeof result !== "string") appendEvent(this.sql, { type: "changed", what: ["today", "progress", "settings"] }, this.now());
+      return result;
+    });
+    if (typeof done === "string") return fail("bad_request", done);
+    this.notify();
+    return this.progress();
   }
 
   async progress(): Promise<RouteResult<Progress>> {
@@ -2287,6 +2335,8 @@ export class Mog extends DurableObject<Env> {
     lines.push(`Zapsané dny: ${logged} ze 7. Průměr ${logged ? Math.round(kcal / logged) : 0} kcal a ${logged ? Math.round(p / logged) : 0} g bílkovin (cíl ${targets.kcal} kcal, ${targets.p} g).`);
     const records = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM xp WHERE source = 'record' AND day_key >= ? AND day_key <= ?", week, end).one().n;
     lines.push(`Rekordy: ${records}.`);
+    const { advice } = targetsView(this.sql, this.now());
+    if (advice.state !== "waiting") lines.push(`Kontrola cíle: ${advice.reason}${advice.kcal ? " Zmiň, že o změně rozhodne uživatel." : ""}`);
     const change = trendChange(weightTrend(weightPoints(this.sql).filter((x) => x.dayKey <= end)), 7);
     if (change !== null) lines.push(`Trend váhy za týden: ${change > 0 ? "+" : ""}${czNum(change, 1)} kg.`);
     return lines.join("\n");

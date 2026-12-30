@@ -56,3 +56,14 @@ test('averages and goal counts use only closed food logs, separate from the prot
   ]);
   expect(v.goalHits.match(/1\/2/g)).toHaveLength(2);
 });
+
+test('a proposed target replaces the verdict; older servers show no target', () => {
+  const p = sample();
+  p.checkin!.verdict = { tone: 'adjust', label: 'Navrhuju 2 150 kcal denně' };
+  expect(progressView('', p)).toMatchObject({ target: '', proposedKcal: 0, verdict: 'Navrhuju 2 150 kcal denně' });
+  p.targets = { goal: 'cut', now: { kcal: 2300, p: 150, c: 264, f: 72, fiber: 29 }, advice: { state: 'change', reason: 'Vydáš asi 2 300-2 600 kcal.', used: { low: 2300, high: 2600 }, perWeek: 0, kcal: 2150 } };
+  const v = progressView('', p);
+  expect(v).toMatchObject({ verdict: '', targetWhy: 'Vydáš asi 2\u00a0300-2\u00a0600 kcal.', targetKcal: 2300, proposedKcal: 2150 });
+  expect(v.target.replace(/\u00a0/g, ' ')).toBe('2 300 kcal · 150 g bílkovin');
+  expect(v.proposed.replace(/\u00a0/g, ' ')).toBe('2 150');
+});

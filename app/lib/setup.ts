@@ -6,6 +6,7 @@ import {
   LETTERS, MUSCLES, dose, groupLabel, groupOf, liftsFor, muscleOf, planTemplate, suggestTargets, targetsFrom,
   type Gear, type Goal, type Muscle, type PlanDay, type Profile, type Targets,
 } from '../spec/profile.ts';
+import { safeGoal, startTargets, type Activity, type Body, type Sex } from '../spec/targets.ts';
 import { inLibrary } from '../spec/exercises.ts';
 import { exerciseView } from './exercises.ts';
 import { call, getJson, reply } from './http.ts';
@@ -32,6 +33,11 @@ export async function loadSetup(store: Store, server: string): Promise<SetupView
     note: p.note,
     kcal: String(p.targets.kcal),
     protein: String(p.targets.p),
+    kg: p.body ? String(p.body.kg).replace('.', ',') : '',
+    cm: p.body ? String(p.body.cm) : '',
+    born: p.body ? String(p.body.birthYear) : '',
+    sex: p.body?.sex ?? 'x',
+    activity: p.body?.activity ?? 'low',
     gear: p.gear,
     planJson: JSON.stringify(p.plan),
     targetsJson: JSON.stringify(p.targets),
@@ -53,12 +59,33 @@ export async function loadSetup(store: Store, server: string): Promise<SetupView
   };
 }
 
-/** A starting target from weight and goal; empty while the weight makes no sense. */
-export function suggest(kg: string, goal: string): Result<'suggestTargets'> {
-  const n = Number(kg.trim().replace(',', '.'));
-  if (!Number.isFinite(n) || n < 35 || n > 300 || !isGoal(goal)) return { ok: false, kcal: '', protein: '' };
-  const t = suggestTargets(n, goal);
-  return { ok: true, kcal: String(t.kcal), protein: String(t.p) };
+const number = (v: string) => Number(v.trim().replace(',', '.'));
+
+/** The measures when all of them make sense, null when height or year is still empty, 'wrong' when one is a typo. */
+function measures(kg: string, cm: string, born: string, sex: string, activity: string, year: number): Body | null | 'wrong' {
+  if (cm.trim() === '' || born.trim() === '') return null;
+  const body = { kg: number(kg), cm: number(cm), birthYear: number(born), sex: sex as Sex, activity: activity as Activity };
+  const age = year - body.birthYear;
+  const fits = body.kg >= 35 && body.kg <= 300 && body.cm >= 120 && body.cm <= 230 && age >= 13 && age <= 100;
+  return fits && Number.isInteger(body.cm) && Number.isInteger(body.birthYear) ? body : 'wrong';
+}
+
+const yearOf = (now: number) => new Date(now).getUTCFullYear();
+const LATER = 'Po dvou až třech týdnech vážení a zapisování ho kouč porovná se skutečností a navrhne úpravu.';
+
+/** A starting target; empty while the weight makes no sense. */
+export function suggest(kg: string, cm: string, born: string, sex: string, activity: string, goal: string, now: number): Result<'suggestTargets'> {
+  const n = number(kg);
+  if (!Number.isFinite(n) || n < 35 || n > 300 || !isGoal(goal)) return { ok: false, kcal: '', protein: '', note: 'Zadej váhu a čísla navrhnu, nebo si napiš vlastní.' };
+  const body = measures(kg, cm, born, sex, activity, yearOf(now));
+  const full = body !== null && body !== 'wrong';
+  const t = full ? startTargets(body, goal, yearOf(now)) : suggestTargets(n, goal);
+  const why = full ? safeGoal(goal, body, yearOf(now)).why : '';
+  const note = body === 'wrong' ? 'Zkontroluj výšku a rok narození. Zatím počítám jen s váhou.'
+    : why === 'slim' ? 'Na svou výšku vážíš málo, hubnutí ti proto nenavrhuju. Tohle je příjem na držení váhy.'
+    : why === 'young' ? 'Do 18 let hubnutí nenavrhuju. Tohle je příjem na držení váhy.'
+    : full ? `Odhad podle těla, pohybu a cíle. ${LATER}` : `Hrubý odhad podle váhy a cíle. S výškou a rokem narození bude přesnější. ${LATER}`;
+  return { ok: true, kcal: String(t.kcal), protein: String(t.p), note };
 }
 
 // ---------- the plan ----------
@@ -158,13 +185,16 @@ function targets(kcal: string, protein: string, saved: string): Targets | string
 export async function saveSetup(
   store: Store, server: string,
   name: string, goal: string, note: string, kcal: string, protein: string, gear: string, planJson: string, savedTargets: string,
+  kg: string, cm: string, born: string, sex: string, activity: string, now: number,
 ): Promise<Reply> {
   if (!isGoal(goal)) return { ok: false, error: 'Vyber cíl.' };
   if (!isGear(gear)) return { ok: false, error: 'Vyber vybavení.' };
   const t = targets(kcal, protein, savedTargets);
   if (typeof t === 'string') return { ok: false, error: t };
   const plan = readPlan(planJson).map((d, i) => ({ ...d, letter: d.letter ?? LETTERS[i] }));
-  const profile: Profile = { name: name.trim(), goal, note: note.trim(), targets: t, gear, plan };
+  const body = measures(kg, cm, born, sex, activity, yearOf(now));
+  if (body === 'wrong') return { ok: false, error: 'Zkontroluj váhu, výšku a rok narození.' };
+  const profile: Profile = { name: name.trim(), goal, note: note.trim(), targets: t, ...(body ? { body } : {}), gear, plan };
   return reply(await call<Setup>(store, server, 'PUT', '/v1/setup', profile));
 }
 

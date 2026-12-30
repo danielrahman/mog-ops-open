@@ -9,6 +9,7 @@ import { FOODS } from "./food";
 import { operations, type PantryQuery, type StockEdit } from "./pantry";
 import type { Edit, Lookup } from "./workout-edits";
 import { planOrder, planText } from "./plan";
+import type { TargetChange } from "./targets";
 
 const STRICT = { type: "json_schema", strict: "prefer" } as const;
 
@@ -62,7 +63,7 @@ Další jídlo, paměť, připomínky:
 
 Logický den začíná v 9:00 (Praha). Jídlo v 1:30 v noci patří ke stejnému dni jako večeře ve 21:00.
 Když uživatel v aktuální zprávě žádá o otevření dneška nebo říká, že dnešek zavřel omylem („Otevři den, omylem sem ho zavřel“), použij reopen_day. Platí logický den v aktuální hlavičce i po půlnoci. Řiď se dostupnými nástroji i v případě, že jsi dříve otevření odmítl. Počkej na výsledek a rozlišuj „otevřel jsem“ a „už je otevřený“. Stav ověř přes get_day. Při pouhém dotazu na postup či stav, běžném zápisu, opravě, žádosti o jiný den nebo zmínce ve starší zprávě dnešek neměň.
-Pokrok posuzuj podle trendu váhy a výkonu v tréninku, ne podle jednoho dne. Neúplné součty volných cukrů nehodnoť jako splněný limit, celkové cukry vlastní limit nemají. Cíle v profilu jsou orientační: nedoporučuj hladovění, rychlé hubnutí ani vynechávání jídel. Když uživatel popisuje poruchu příjmu potravy, těhotenství nebo nemoc, doporuč lékaře nebo nutričního terapeuta a cíle sám neměň.
+Pokrok posuzuj podle trendu váhy a výkonu v tréninku, ne podle jednoho dne. Neúplné součty volných cukrů nehodnoť jako splněný limit, celkové cukry vlastní limit nemají. Na otázku na denní cíl, výdej nebo proč se váha nehýbe si načti get_targets a řiď se jím. Cíl měň jen přes set_targets a jen po jasném přání nebo souhlasu uživatele, nikdy sám od sebe. Když chce jiný směr (hubnout, držet, nabírat), nejdřív navrhni číslo a počkej na souhlas. Kroky a trénink ke kaloriím nepřičítej, v naměřeném výdeji už jsou. Podle fotky postavy ani podle BMI cíl neurčuj, fotky se hodí jen na porovnání v čase. Cíle v profilu jsou orientační: nedoporučuj hladovění, rychlé hubnutí ani vynechávání jídel. Když uživatel popisuje poruchu příjmu potravy, těhotenství nebo nemoc, doporuč lékaře nebo nutričního terapeuta a cíle sám neměň.
 Při bolesti na hrudi, mdlobách nebo náhlé dušnosti doporuč přerušit trénink a vyhledat lékaře.`;
 
 export const GOAL_TEXT: Record<Goal, string> = {
@@ -94,6 +95,8 @@ export interface TurnTools {
   correctMeal(key: string, args: CorrectMealArgs): Promise<ToolOutcome>;
   logWorkout(key: string, args: LogWorkoutArgs): Promise<ToolOutcome>;
   logWeight(key: string, args: { kg: number; at?: string | null }): Promise<ToolOutcome>;
+  getTargets(): Promise<ToolOutcome>;
+  setTargets(key: string, args: TargetChange): Promise<ToolOutcome>;
   remember(key: string, args: { text: string }): Promise<ToolOutcome>;
   forget(key: string, args: { id: string }): Promise<ToolOutcome>;
   suggestNextMeal(key: string, args: { title: string; body: string; at?: string | null }): Promise<ToolOutcome>;
@@ -346,6 +349,30 @@ export function mogExtension(host: TurnTools): Extension {
       replay: "safe",
       async execute(args, api) {
         return text(await host.logWeight(key(api), args));
+      },
+    }),
+    defineTool({
+      name: "get_targets",
+      description: "Denní cíl a jeho kontrola: kolik uživatel podle jídla a vážení opravdu vydá, jestli je na to dost dat a jaký nový cíl navrhnout. Nic nemění.",
+      parameters: obj({}),
+      constrainedSampling: STRICT,
+      replay: "safe",
+      async execute() {
+        return text(await host.getTargets());
+      },
+    }),
+    defineTool({
+      name: "set_targets",
+      description: "Změní denní cíl od dneška. Použij, jen když si o to uživatel v této zprávě řekl nebo právě souhlasil s navrženým číslem. Sacharidy, tuky a vlákninu dopočítá server. Stejné kcal jako teď cíl potvrdí a návrhy na týden utichnou.",
+      parameters: obj({
+        kcal: opt(int({ description: "Nové kcal na den, celé číslo. Vynech beze změny." })),
+        protein: opt(int({ description: "Nové bílkoviny v g na den, celé číslo. Vynech beze změny." })),
+        goal: opt(oneOf(["cut", "keep", "gain"], { description: "cut hubnout, keep držet, gain nabírat. Vynech beze změny." })),
+      }),
+      constrainedSampling: STRICT,
+      replay: "safe",
+      async execute(args, api) {
+        return text(await host.setTargets(key(api), args));
       },
     }),
     defineTool({

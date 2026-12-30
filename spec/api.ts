@@ -2,6 +2,8 @@
 // Types only, no runtime code, so both sides can `import type` from here.
 // Semantics, auth, errors and the event stream: see API.md next to this file.
 
+import type { Goal, TargetAdvice } from './targets.ts';
+
 export type ISODateTime = string; // "2026-12-14T21:04:00+01:00", always with offset
 export type DayKey = string; // "2026-12-14": logical day, starts at DAY_START_HOUR (9:00) Europe/Prague
 
@@ -365,6 +367,8 @@ export interface Progress {
   };
   /** Always empty since 23. 12. 2026. Kept so an app installed before that date still opens Progres. */
   looks?: { photos: never[]; routines: never[] };
+  /** The daily target and what the diary says about it. Absent on older servers. */
+  targets?: { goal: Goal; now: Macros; advice: TargetAdvice };
   /** `unit` "kg": estimated one-rep max. "reps": the best single set of a bodyweight lift. `e1rm` and `series` are in that unit. */
   strength: { name: string; e1rm: number; changePct: number; series: number[]; unit?: 'kg' | 'reps' }[];
 }
@@ -459,6 +463,7 @@ export const ROUTES = {
   workout: 'GET /v1/workouts/:id', // -> Workout
   patchWorkout: 'PATCH /v1/workouts/:id', // { effort } -> Workout
   progress: 'GET /v1/progress', // -> Progress
+  targets: 'PATCH /v1/targets', // { kcal?, p?, goal? } -> Progress; the current kcal confirms the target for a week
   brief: 'POST /v1/brief/:id/:action', // action accept|another -> Today
   closeDay: 'POST /v1/day/close', // { requestId } -> DayClose
   settings: 'GET /v1/settings', // -> Settings
