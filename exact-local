@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs an Exact command for the app: ./exact-local test web, ./exact-local agent web, ./exact-local dev --ios ...
 # The first run downloads Expo Exact at the commit the app was built with into .tools/exact.
-# Bun and Rust come from .tools when they are there, else from your system.
+# It also installs the packages of app/. Bun and Rust come from .tools when they are there, else from your system.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 commit=7702c0266a1dadba45006211e36b505b6d0f128a
@@ -27,5 +27,9 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 cd "$root/app"
 if [ "${1-}" = setup ]; then
   exec "$BUN" "$EXACT/scripts/exact.mjs" "$@"
+fi
+if [ ! -d node_modules ]; then
+  "$BUN" exact.mjs --help >/dev/null   # links .exact/checkout, which the packages are installed from
+  "$BUN" install --frozen-lockfile >&2
 fi
 exec "$BUN" exact.mjs "$@"

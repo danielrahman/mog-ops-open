@@ -1,12 +1,11 @@
 # Aplikace
 
-Příkazy spouštěj z kořene projektu. `./exact-local` při prvním spuštění stáhne Expo Exact ve verzi, se kterou aplikace vznikla. První sestavení kompiluje Rust a trvá i desítky minut.
+Příkazy spouštěj z kořene projektu. `./exact-local` při prvním spuštění stáhne Expo Exact ve verzi, se kterou aplikace vznikla, a nainstaluje závislosti. První sestavení kompiluje Rust a trvá i desítky minut.
 
 ## Příprava
 
 ```sh
 ./exact-local setup --check
-(cd app && bun install)
 ```
 
 `setup --check` vypíše, co na Macu chybí. Pro sestavení do iPhonu přidej `--platform ios --device`.
