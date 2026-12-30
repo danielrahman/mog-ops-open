@@ -2,6 +2,7 @@ import type { FoodLabel } from "./rohlik-data";
 import type { FoodPlan, Macros } from "../../spec/api";
 import type { Targets } from "../../spec/profile";
 import { foodById } from "./food";
+import { foodPrefsOf, mentions, type FoodPrefs } from "./foodprefs";
 import { mealTotals } from "./gamelogic";
 import { mealsBetween } from "./store";
 import { addDays, daysBetween } from "./time";
@@ -40,7 +41,8 @@ function mainIngredient(name: string) {
 type Ingredient = NonNullable<ReturnType<typeof mainIngredient>>;
 type PantryItem = { name: string; priority: boolean; grams?: number; packGrams?: number; per100?: FoodLabel["per100"] };
 type Dish = Omit<FoodPlan["meals"][number], "slot"> & {
-  taste: keyof typeof tastes;
+  taste: string; // a key of `tastes`, or the title of the person's own meal
+  own?: boolean;
   main?: Ingredient;
   pantryOnly?: boolean;
   needed?: number;
@@ -161,6 +163,9 @@ const night: Dish[] = [
     kcal: 100, p: 12, c: 13, f: 0, fiber: 0 },
 ];
 
+const ownDishes = (prefs: FoodPrefs, when: FoodPrefs["dishes"][number]["when"]): Dish[] =>
+  prefs.dishes.filter((d) => d.when === when).map(({ when: _, ...d }) => ({ ...d, taste: Object.entries(tastes).find(([, words]) => words.test(normalizeText(d.title)))?.[0] ?? d.title, own: true }));
+
 function history(sql: SqlStorage, dayKey: string, planDay: string, targets: Targets) {
   const repeats = new Map<Dish["taste"], number>();
   const today = new Set<Dish["taste"]>();
@@ -172,8 +177,8 @@ function history(sql: SqlStorage, dayKey: string, planDay: string, targets: Targ
     const names = items.map(i => i.name + " " + (foodById(i.dbId)?.name ?? ""));
     if (items.length === meal.items.length) names.push(meal.title);
     const text = normalizeText(names.join(" "));
-    for (const taste of Object.keys(tastes) as Dish["taste"][]) {
-      if (!tastes[taste].test(text)) continue;
+    for (const [taste, words] of Object.entries(tastes)) {
+      if (!words.test(text)) continue;
       if (meal.dayKey === planDay) today.add(taste);
       else repeats.set(taste, (repeats.get(taste) ?? 0) + 1);
     }
@@ -188,8 +193,11 @@ function history(sql: SqlStorage, dayKey: string, planDay: string, targets: Targ
 }
 
 export function mealPlan(sql: SqlStorage, dayKey: string, totals: Budget, targets: Targets, pantry: readonly PantryItem[] = []): FoodPlan {
+  const prefs = foodPrefsOf(sql);
+  const allowed = (d: Dish) => !mentions(`${d.title} ${d.tip}`, prefs.avoid);
+  const snack = [...night, ...ownDishes(prefs, "snack")].filter(allowed);
   const remaining = targets.kcal - totals.kcal;
-  const tomorrow = remaining < Math.min(...night.map((d) => d.kcal)); // ani nejmenší porce se už nevejde
+  const tomorrow = remaining < Math.min(...snack.map((d) => d.kcal), 400); // ani nejmenší porce se už nevejde
   const planDay = tomorrow ? addDays(dayKey, 1) : dayKey;
   const eaten = tomorrow ? { kcal: 0, p: 0, c: 0, f: 0, fiber: 0 } : totals;
   const budget = targets.kcal - eaten.kcal;
@@ -296,14 +304,15 @@ export function mealPlan(sql: SqlStorage, dayKey: string, totals: Budget, target
       } satisfies Dish,
     ];
   });
-  const snacks = cups.length ? [...night.filter((d) => d.taste !== "skyr"), ...cups, ...bowls] : night;
-  const breakfasts = bowls.length ? [...first.filter((d) => d.taste !== "skyr"), ...bowls] : first;
+  const snacks = cups.length ? [...snack.filter((d) => d.taste !== "skyr"), ...cups, ...bowls] : snack;
+  const breakfasts = [...(bowls.length ? [...first.filter((d) => d.taste !== "skyr"), ...bowls] : first), ...ownDishes(prefs, "first")];
+  const mainMeals = [...dinners, ...ownDishes(prefs, "main")];
 
   // Výběr je stabilní při obnovení obrazovky. Každý den zvýhodníme jinou
   // z dostupných variant a známé chutě, které dnes ještě nebyly na talíři.
   function options(menu: Dish[], weight: number) {
     const choices = menu.filter(
-      (d) => d.kcal <= budget && (!d.pantryOnly || bonusFor(d)) && !(stock.some((s) => s.main) && d.taste === "wrap"),
+      (d) => allowed(d) && d.kcal <= budget && (!d.pantryOnly || bonusFor(d)) && !(stock.some((s) => s.main) && d.taste === "wrap"),
     );
     const rotated = (day + Math.floor(day / choices.length)) % choices.length;
     return choices.map((dish, i) => {
@@ -312,15 +321,19 @@ export function mealPlan(sql: SqlStorage, dayKey: string, totals: Budget, target
       const bonus = past.today.has(dish.taste) ? -35 : familiar * 9 + rotation;
       // U malé svačiny má větší váhu doplnění bílkovin a vlákniny.
       const match = bonusFor(dish);
-      return { dish, bonus: bonus + match * Math.min(1, dish.kcal / 500) };
+      const liked = (dish.own ? 25 : 0) + (mentions(`${dish.title} ${dish.tip}`, prefs.prefer) ? 30 : 0);
+      return { dish, bonus: bonus + liked + match * Math.min(1, dish.kcal / 500) };
     });
   }
 
-  const starters = full ? options(breakfasts, 15) : [null];
-  const mains = pair ? options(dinners, 33) : [null];
-  const late = options(pair || budget < 450 ? snacks : [...snacks, ...dinners], pair ? 10 : 14);
+  // Když chutě vyřadí všechno, zbytek rozpisu platí dál bez toho jídla.
+  const some = <T,>(list: T[]) => (list.length ? list : [null]);
+  const starters = full ? some(options(breakfasts, 15)) : [null];
+  const mains = pair ? some(options(mainMeals, 33)) : [null];
+  const late = some(options(pair || budget < 450 ? snacks : [...snacks, ...mainMeals], pair ? 10 : 14));
   let best = -Infinity;
   let chosen: Dish[] = [];
+  let places: number[] = [];
   for (const a of starters)
     for (const b of mains)
       for (const c of late) {
@@ -349,22 +362,19 @@ export function mealPlan(sql: SqlStorage, dayKey: string, totals: Budget, target
         if (score > best) {
           best = score;
           chosen = combo.map((x) => x.dish);
+          places = [a, b, c].flatMap((x, i) => (x ? [i] : []));
         }
       }
 
-  const slots = full
-    ? [eaten.kcal ? "Teď" : "Po probuzení", "Večer", "Na noc"]
-    : pair
-      ? ["Večer", "Na noc"]
-      : [budget < 450 ? "Na noc" : "Večer"];
-  const meals = chosen.map(({ taste, main, pantryOnly, needed, sides, ...dish }, i) => {
+  const slots = [eaten.kcal ? "Teď" : "Po probuzení", "Večer", pair || budget < 450 ? "Na noc" : "Večer"];
+  const meals = chosen.map(({ taste, own, main, pantryOnly, needed, sides, ...dish }, i) => {
     if (main && bonusFor(chosen[i])) {
       const meat = main === "mleté hovězí" || main === "kuřecí prsa";
       const check = meat ? " Ověř „spotřebujte do“ a chlazení." : "";
       dish.tip = `Máš ještě ${main} z nákupu?${check} ${dish.tip}`;
     }
     if (/malin/i.test(dish.tip) && !/prohřej.*malin/i.test(dish.tip)) dish.tip += " Mražené maliny před jídlem důkladně prohřej.";
-    return { slot: slots[i], ...dish };
+    return { slot: slots[places[i]], ...dish };
   });
   const protein = meals.reduce((sum, m) => sum + m.p, 0);
   const fiber = meals.reduce((sum, m) => sum + m.fiber, 0);

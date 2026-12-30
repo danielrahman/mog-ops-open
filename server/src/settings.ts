@@ -3,7 +3,8 @@ import type { ModelChoice, Provider, Settings, SettingsPatch } from "../../spec/
 import { MAX_REMINDERS_PER_DAY } from "../../spec/game";
 import { isRecord } from "./util";
 
-export type Role = "chat" | "photo" | "weekly";
+export const MODEL_ROLES = ["chat", "photo", "weekly"] as const;
+export type Role = (typeof MODEL_ROLES)[number];
 export type SttProvider = "openai" | "workers-ai";
 
 export interface StoredSettings {

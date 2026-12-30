@@ -12,7 +12,7 @@ import { fakeSearch, WebSearchError } from "../src/websearch";
 import { TARGETS } from "../../spec/game";
 import { api, BASE, call, drain, mediaId, now, reply, resetAll, sayThenCall, setNow, stub, TOKEN, textInput } from "./helpers";
 
-beforeEach(resetAll);
+beforeEach(() => resetAll());
 
 type Context = Parameters<Extract<Parameters<typeof fakeModels.openai.setResponses>[0][number], (...a: never[]) => unknown>>[0];
 

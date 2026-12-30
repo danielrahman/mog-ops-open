@@ -7,6 +7,7 @@
 import type { Result, Storage, Store } from '../app.contract.d.ts';
 import type { SetRequest, Training } from '../spec/api.ts';
 import { EXERCISES, findExercise, inLibrary } from '../spec/exercises.ts';
+import { startHour, type DayStart } from '../spec/rules.ts';
 import { ApiFailure, OFFLINE, REFUSED_TOKEN, base, getJson, headers, token } from './http.ts';
 import { dateShort, dec, isoWithOffset, plural } from './fmt.ts';
 import { exerciseView } from './exercises.ts';
@@ -79,8 +80,12 @@ async function queue(storage: Storage): Promise<Op[]> {
 }
 const save = (storage: Storage) => write(storage, QUEUE, () => ops ?? []);
 
-/** The logical day (9:00 to 8:59) of an instant in the phone's zone. */
-export const logicalDay = (now: number, offsetMin: number) => new Date(now + (offsetMin - 540) * 60000).toISOString().slice(0, 10);
+/** The logical day of an instant in the phone's zone. It starts at midnight, or at the hour the person chose. */
+export function logicalDay(now: number, offsetMin: number, starts?: readonly DayStart[]): string {
+  const local = now + offsetMin * 60000;
+  const key = new Date(local).toISOString().slice(0, 10);
+  return new Date(local).getUTCHours() < startHour(starts, key) ? new Date(local - 86_400_000).toISOString().slice(0, 10) : key;
+}
 
 // ---------- the last training answer ----------
 
@@ -179,7 +184,7 @@ function mergedDay(log: Log | undefined, mine: Op[], day: string) {
 export async function tapLog(storage: Storage, server: string, now: number, offsetMin: number, extra = ''): Promise<TapLogView> {
   const body = await cached(storage, server);
   const mine = (await queue(storage)).filter((o) => o.server === server);
-  const day = logicalDay(now, offsetMin);
+  const day = logicalDay(now, offsetMin, body?.dayStarts);
   const log = body?.log;
   const fresh = log?.dayKey === day;
   const today = mergedDay(log, mine, day);
@@ -238,9 +243,10 @@ const answer = (server: string, ok: boolean, error = ''): Tapped => ({
 
 export async function tapSet(storage: Storage, server: string, exercise: string, kg: number, reps: number, title: string, at: number, offsetMin: number): Promise<Tapped> {
   if (!exercise || !(kg >= 0 && kg <= 500) || !Number.isInteger(reps) || reps < 1 || reps > 200) return answer(server, false, 'Zkontroluj váhu a opakování.');
+  const dayKey = logicalDay(at, offsetMin, (await cached(storage, server))?.dayStarts);
   try {
     (await queue(storage)).push({
-      server, id: crypto.randomUUID(), at: isoWithOffset(at, offsetMin), dayKey: logicalDay(at, offsetMin), undo: '',
+      server, id: crypto.randomUUID(), at: isoWithOffset(at, offsetMin), dayKey, undo: '',
       exercise, kg: Math.round(kg * 100) / 100, reps, title, state: 'waiting', error: '', tries: 0,
     });
     await save(storage);
@@ -258,7 +264,8 @@ export async function undoSet(storage: Storage, server: string, id: string, at: 
   // A set the server cannot know leaves the queue. Once a request went out, only the server can say, so it gets the undo too.
   if (own && (own.state === 'failed' || (own.state === 'waiting' && own.tries === 0))) all.splice(all.indexOf(own), 1);
   else if (!all.some((o) => o.undo === id)) {
-    all.push({ server, id: crypto.randomUUID(), at: isoWithOffset(at, offsetMin), dayKey: logicalDay(at, offsetMin), undo: id, exercise: '', kg: 0, reps: 0, title: '', state: 'waiting', error: '', tries: 0 });
+    const dayKey = logicalDay(at, offsetMin, (await cached(storage, server))?.dayStarts);
+    all.push({ server, id: crypto.randomUUID(), at: isoWithOffset(at, offsetMin), dayKey, undo: id, exercise: '', kg: 0, reps: 0, title: '', state: 'waiting', error: '', tries: 0 });
   }
   await save(storage);
   return answer(server, true);

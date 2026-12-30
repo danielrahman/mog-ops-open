@@ -7,7 +7,7 @@ Types: `api.ts`. Game rules (ranks, XP, missions, streak, mascot): `game.ts`. Ex
 - One user. Every route except `GET /v1/health` needs `Authorization: Bearer <token>`. The token is a server secret (`MOG_TOKEN`) and lives in the app's secure storage. A wrong token gets 401.
 - Base URL: local `http://127.0.0.1:8787`, production the Worker URL after deploy.
 - JSON in and out, UTF-8. Errors are `ApiError` with a Czech message that is safe to show: 400 `bad_request`, 401 `unauthorized`, 404 `not_found`, 409 `conflict`, 413 `too_large`, 429 `rate_limited`, 502 `model_error`, 500 `internal`.
-- Time: every timestamp has an offset. The logical day (`DayKey`) runs from 9:00 to 8:59 the next morning, Europe/Prague (`DAY_START_HOUR` in game.ts). A dinner at 21:00 and a snack at 1:00 belong to the same day.
+- Time: every timestamp has an offset. The logical day (`DayKey`) starts at midnight, Europe/Prague (`DAY_START_HOUR` in game.ts). The person can choose another hour through the coach; it applies from the next day, older days keep theirs, and `Training.dayStarts` lists the changes for the app. With 9:00, a dinner at 21:00 and a snack at 1:00 belong to the same day. A diary in use before 30. 12. 2026 keeps its 9:00.
 - The app's data module has no clock. Anything time-based comes from the server (`Today.now`), and `InputRequest.createdAt` comes from the view.
 
 ## Setup, API keys and the mog icon
@@ -93,19 +93,21 @@ Open days may include `today.foodPlan`. Recommendations are computed at read tim
 
 - `GET /v1/today`: everything the Dnes screen shows, including `now`, missions, streak, rank and the mascot line. The line's `text` is empty when it would only confirm a log or repeat the numbers (`DNES_QUIET` in `server/src/gamelogic.ts`); news and advice (late night, a record, a promotion, 7 days in a row, a used freeze) keep it. The streak week is the calendar week, Monday to Sunday (`future` for days to come). `remaining` goes negative above the target.
 - `POST /v1/brief/:id/accept` puts the suggestion on the timeline as `planned`. `POST /v1/brief/:id/another` asks the agent for a different suggestion. Both return `Today`.
-- `POST /v1/day/close` with `{ requestId }` closes the current logical day early, adds the day's XP and returns `DayClose`. Closing twice returns the same result. The app has no button for it since 23. 12. 2026; days close by themselves at 09:00 Prague time.
-- Ask the coach to reopen the current logical day via `POST /v1/inputs`. Its `reopen_day` tool undoes a manual close until 09:00 Prague time. It preserves the diary, removes only close-time XP and refreshes Today and Progress. Repeating the request on an open day has no effect. Retrying the cancelled close ID returns 409. A new close with a fresh ID recalculates rewards and Sunday's weekly review.
+- `POST /v1/day/close` with `{ requestId }` closes the current logical day early, adds the day's XP and returns `DayClose`. Closing twice returns the same result. The app has no button for it since 23. 12. 2026; days close by themselves when the next one starts, not before 4:00.
+- Ask the coach to reopen a day via `POST /v1/inputs`. Its `reopen_day` tool opens today or any of the last 60 days; an older day closes again by itself the next morning. It preserves the diary, removes only close-time XP and refreshes Today and Progress. Repeating the request on an open day has no effect. Retrying the cancelled close ID returns 409. A new close with a fresh ID recalculates rewards and Sunday's weekly review.
 
 ## Progress, settings, reminders, export
 
 - `POST /v1/sets` logs one set without the coach: `{ requestId, at, exercise, kg, reps, title? }`, or takes one back: `{ requestId, at, undo }` with the set's id. Idempotent by `requestId`, which becomes the set's `id`. Sets of one logical day join one workout. Returns `{ ok, workoutId }`. `GET /v1/training` carries `log` with today's sets and the last earlier session of each lift.
 - `GET /v1/progress`: weekly check-in, weight points and trend, strength of the four lifts trained most (`unit` kg: estimated 1RM by Epley, `unit` reps: best single set of a bodyweight lift). `looks` is always empty since 23. 12. 2026.
 - `Progress.targets` holds the daily target and what the diary says about it (`spec/targets.ts`). `advice.state` is `waiting` with too little data, `hold` when the target fits, or `change` with a proposed `advice.kcal`. It needs at least 6 weigh-ins over 14 days, the last one at most 4 days old, and food on 70 % of the days. The energy used is the food eaten minus 7700 kcal per kg of the weight's slope, so steps and workouts are already in it.
-- `PATCH /v1/targets` with any of `{ kcal, p, goal }` changes the target from today and answers with `Progress`. Sending the current `kcal` confirms it. Either way no new proposal comes for 7 days, and one proposal moves the target by at most 200 kcal. Carbs, fat and fiber are computed by the server. The coach does the same through `set_targets`, only when the person asks or agrees.
+- `Progress.waist` holds the waist by days in centimetres. It is logged through the coach.
+- `PATCH /v1/targets` with any of `{ kcal, p, c, f, fiber, goal }` changes the target from today and answers with `Progress`. Sending the current `kcal` confirms it. Either way no new proposal comes for 7 days, and one proposal moves the target by at most 200 kcal. Carbs, fat and fiber are computed by the server unless the request names them. The coach does the same through `set_targets`, only when the person asks or agrees.
 - `GET /v1/settings`, `PATCH /v1/settings`: model per role (chat, photo, weekly), switchable between Anthropic and OpenAI at any time. The next turn uses the new model; history stays. A PATCH is merged into the current settings: one role, one reminder field or the speech-to-text model (`stt`) can change alone.
 - The read-only `coachTools` list in settings shows the registered tool names without starting a conversation or changing the diary.
+- What the coach changes on request, besides the diary: the training plan, the note about the person, food tastes and own dishes, reminders, the daily target, missions, XP, the day's start hour, reminders on or off and its own models (`server/src/controls.ts`). `get_settings` tells the current values. It never goes under the lowest daily energy.
 - `DELETE /v1/memory/:id`: forget one remembered fact.
-- `GET /v1/reminders`: upcoming one-shot reminders for the next 24 hours, at most 3 a day. The app schedules them as local notifications and refetches after `changed: ['reminders']`.
+- `GET /v1/reminders`: reminders for the next 7 days, the days of repeating ones included, at most `reminders.maxPerDay` a day (10 by default). The app schedules them as local notifications and refetches after `changed: ['reminders']`.
 - `GET /v1/export/:dayKey`: the day as Markdown, for reading elsewhere or in any AI (`docs/data.md`). A local script saves it to `denik/`.
 
 ## Privacy

@@ -1,5 +1,6 @@
 // Pure logic: time and the 9:00 day boundary, meal math, streak with freezes, rank, missions, XP, strength, food search.
 import { describe, expect, it } from "vitest";
+import { DEFAULT_RULES, OLD_DAY_START } from "../../spec/rules";
 import { DAY_START_HOUR, RANKS, TARGETS } from "../../spec/game";
 import { searchFood, searchText, foodById, FOODS } from "../src/food";
 import { httpKt, KtError, ktNumber, looseQuery, parseFound, parseUnits } from "../src/kt";
@@ -22,16 +23,25 @@ import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { speedHook } from "../src/agent";
 import { PROMPT } from "../src/stt";
 import { applySettingsPatch, AVAILABLE, DEFAULT_SETTINGS, thinkingLevel } from "../src/settings";
-import { addDays, dayKeyOf, isoLocal, localToMs, parseIsoWithOffset, resolveTime, weekStart } from "../src/time";
+import { addDays, dayKeyOf, isoLocal, localToMs, parseIsoWithOffset, resolveTime, setDayStarts, weekStart } from "../src/time";
 import { czNum, plainDashes } from "../src/util";
 import { answerText, finalAnswer } from "../src/websearch";
 import type Anthropic from "@anthropic-ai/sdk";
 
 const at = (iso: string) => Date.parse(iso);
 
-describe("logical day (9:00 Europe/Prague)", () => {
-  it("starts at 9:00, so 1:30 at night belongs to the evening before", () => {
-    expect(DAY_START_HOUR).toBe(9);
+setDayStarts([OLD_DAY_START]);
+
+describe("logical day (Europe/Prague)", () => {
+  it("starts at midnight for everybody new", () => {
+    setDayStarts([]);
+    expect(DAY_START_HOUR).toBe(0);
+    expect(dayKeyOf(at("2026-12-14T23:59:59+01:00"))).toBe("2026-12-14");
+    expect(dayKeyOf(at("2026-12-15T00:00:00+01:00"))).toBe("2026-12-15");
+    setDayStarts([OLD_DAY_START]);
+  });
+
+  it("with 9:00, 1:30 at night belongs to the evening before", () => {
     expect(dayKeyOf(at("2026-12-14T21:00:00+01:00"))).toBe("2026-12-14");
     expect(dayKeyOf(at("2026-12-15T01:30:00+01:00"))).toBe("2026-12-14");
     expect(dayKeyOf(at("2026-12-15T08:59:59+01:00"))).toBe("2026-12-14");
@@ -165,13 +175,13 @@ describe("rank, missions and XP", () => {
   });
 
   it("builds three missions on a training day and two on a rest day", () => {
-    const training = quests({ mealsCount: 1, protein: 74, kcal: 1200, workoutTitle: null, plannedTitle: "Trénink B" }, TARGETS);
+    const training = quests({ mealsCount: 1, protein: 74, kcal: 1200, workoutTitle: null, plannedTitle: "Trénink B" }, TARGETS, DEFAULT_RULES);
     expect(training.map((q) => [q.id, q.label, q.progress, q.done])).toEqual([
       ["q_meals", "Zapiš 2 jídla", 0.5, false],
       ["q_training", "Trénink B", 0, false],
       ["q_protein", "Bílkoviny 130-150 g", 0.57, false],
     ]);
-    const rest = quests({ mealsCount: 3, protein: 131, kcal: 2400, workoutTitle: null, plannedTitle: null }, TARGETS);
+    const rest = quests({ mealsCount: 3, protein: 131, kcal: 2400, workoutTitle: null, plannedTitle: null }, TARGETS, DEFAULT_RULES);
     expect(rest.map((q) => [q.id, q.progress, q.done])).toEqual([
       ["q_meals", 1, true],
       ["q_protein", 1, true],
@@ -180,8 +190,8 @@ describe("rank, missions and XP", () => {
 
   it("adds close-time XP: done missions, kcal in range, the close and the streak bonus capped at 30", () => {
     const inRange = TARGETS.kcal - 50;
-    const qs = quests({ mealsCount: 3, protein: 140, kcal: inRange, workoutTitle: "Trénink A", plannedTitle: "Trénink A" }, TARGETS);
-    expect(closeXp(qs, inRange, 3, 24, TARGETS.kcal)).toEqual([
+    const qs = quests({ mealsCount: 3, protein: 140, kcal: inRange, workoutTitle: "Trénink A", plannedTitle: "Trénink A" }, TARGETS, DEFAULT_RULES);
+    expect(closeXp(qs, inRange, 3, 24, TARGETS.kcal, DEFAULT_RULES)).toEqual([
       { label: "Zapiš 2 jídla", xp: 20 },
       { label: "Trénink A", xp: 50 },
       { label: "Bílkoviny 130-150 g", xp: 30 },
@@ -189,8 +199,8 @@ describe("rank, missions and XP", () => {
       { label: "Den uzavřen", xp: 10 },
       { label: "Řada 24 dní", xp: 24 },
     ]);
-    expect(closeXp(qs, 3000, 3, 45, TARGETS.kcal).at(-1)).toEqual({ label: "Řada 45 dní", xp: 30 });
-    expect(closeXp([], 0, 0, 1, TARGETS.kcal).map((x) => x.label)).toEqual(["Den uzavřen", "Řada 1 den"]);
+    expect(closeXp(qs, 3000, 3, 45, TARGETS.kcal, DEFAULT_RULES).at(-1)).toEqual({ label: "Řada 45 dní", xp: 30 });
+    expect(closeXp([], 0, 0, 1, TARGETS.kcal, DEFAULT_RULES).map((x) => x.label)).toEqual(["Den uzavřen", "Řada 1 den"]);
   });
 });
 
@@ -391,7 +401,7 @@ describe("settings", () => {
     expect(typeof next).toBe("object");
     expect(typeof next === "object" && next.roles.chat).toEqual({ provider: "openai", model: "gpt-6.1-terra", effort: "medium" });
     expect(applySettingsPatch(DEFAULT_SETTINGS, { roles: { chat: { provider: "google", model: "x" } } })).toBe("Neznámý poskytovatel modelu.");
-    expect(applySettingsPatch(DEFAULT_SETTINGS, { reminders: { maxPerDay: 4 } })).toBe("reminders.maxPerDay musí být celé číslo 0-3.");
+    expect(applySettingsPatch(DEFAULT_SETTINGS, { reminders: { maxPerDay: 11 } })).toBe("reminders.maxPerDay musí být celé číslo 0-10.");
     expect(applySettingsPatch(DEFAULT_SETTINGS, { theme: "dark" })).toBe("Pole theme nejde měnit.");
     expect(applySettingsPatch(DEFAULT_SETTINGS, { roles: { chat: { provider: "anthropic", model: "claude-sonnet-5-5", fast: true } } })).toBe(
       "Rychlý režim má jen Opus 5.5, Fable 5.2 a modely OpenAI.",

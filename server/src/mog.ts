@@ -47,6 +47,9 @@ import type {
 } from "../../spec/api";
 import type { Setup } from "../../spec/setup";
 import { MAX_REMINDERS_PER_DAY, XP } from "../../spec/game";
+import { type Control, type Ctx } from "./controls";
+import { upcomingReminders } from "./reminders";
+import { openDayStarts, rulesOf } from "./rules";
 import {
   GOAL_TEXT,
   mogExtension,
@@ -85,7 +88,7 @@ import { apiKey, checkKey, hasKey, keySlot, keyState, LABEL, PROVIDERS, sealKey 
 import { inLibrary } from "../../spec/exercises";
 import { canonicalExercise, exerciseDef, nextDay, planLetterOf, trainingWeekdays } from "./plan";
 import { PROFILE_KEY, profileFromBody, profileOf, setupDone } from "./profile";
-import { applySettingsPatch, AVAILABLE, DEFAULT_SETTINGS, rolesInUse, STT_USD_PER_MINUTE, thinkingLevel, type Role, type StoredSettings } from "./settings";
+import { applySettingsPatch, AVAILABLE, DEFAULT_SETTINGS, MODEL_ROLES, rolesInUse, STT_USD_PER_MINUTE, thinkingLevel, type Role, type StoredSettings } from "./settings";
 import {
   activeDays,
   addXp,
@@ -118,7 +121,7 @@ import { SttError, transcriberFor } from "./stt";
 import { fakeModels, testClock } from "./testing";
 import { PhotoReadError, photoReaderFor } from "./photoread";
 import { answerText, searcherFor, WebSearchError } from "./websearch";
-import { addDays, calendarDate, czechDate, dayEndMs, dayKeyOf, daysBetween, hhmm, isoLocal, localParts, parseIsoWithOffset, resolveTime, weekdayIndex, weekStart } from "./time";
+import { addDays, calendarDate, czechDate, dayEndMs, dayKeyOf, daysBetween, hhmm, isoLocal, localParts, parseIsoWithOffset, resolveTime, dayStartHour, weekdayIndex, weekStart } from "./time";
 import { clamp, czNum, fail, isRecord, mediaKey, newId, ok, plainDashes, round, type RouteResult } from "./util";
 import {
   buildProgress,
@@ -133,7 +136,6 @@ import {
   nextWorkout,
   toMeal,
   toWorkout,
-  upcomingReminders,
   weightPoints,
 } from "./views";
 import { applyChange, changeFromBody, offerFor, targetsText, targetsView, type TargetChange } from "./targets";
@@ -166,6 +168,8 @@ const IMAGE_LIMITS = { maxWidth: 1568, maxHeight: 1568, maxBytes: 1_400_000 };
 // read_photo sends the stored photo to the model directly, not into the transcript: up to Claude's 2576 px, base64 below its 5 MB.
 // An app photo (at most 2048 px and 2.5 MB) passes as it is.
 const READ_LIMITS = { maxWidth: 2576, maxHeight: 2576, maxBytes: 4_500_000 };
+const NIGHT_END = 4; // no day closes by itself between midnight and this hour
+const REOPEN_DAYS = 60;
 const KIND_CZ = { voice: "hlasovka", photo: "fotka", text: "text" } as const;
 const SCREEN = new Set(["dnes", "kouc", "fitko", "progres"]);
 const encoder = new TextEncoder();
@@ -259,6 +263,7 @@ export class Mog extends DurableObject<Env> {
       // Fallback wakeup in case opening fails half way; arm() replaces it.
       await ctx.storage.setAlarm(Date.now() + 60_000);
       migrate(this.sql);
+      openDayStarts(this.sql, setupDone(this.sql));
       if (getKv(this.sql, "usage_since") === undefined) setKv(this.sql, "usage_since", dayKeyOf(this.now()));
       this.mogExt = mogExtension(this.toolHost());
       this.weeklyExt = weeklyExtension((modelId) => {
@@ -1047,7 +1052,8 @@ export class Mog extends DurableObject<Env> {
       remember: (key, args) => this.toolRemember(key, args.text),
       forget: (key, args) => this.toolForget(key, args.id),
       suggestNextMeal: (key, args) => this.toolSuggest(key, args),
-      scheduleReminder: (key, args) => this.toolReminder(key, args),
+      control: (key, run) => this.control(key, run),
+      look: async (run) => ({ text: run(this.controlCtx()) }),
       reopenDay: (key, dayKey) => this.toolReopenDay(key, dayKey),
       getDay: async (args) => {
         const today = dayKeyOf(this.now());
@@ -1366,7 +1372,7 @@ export class Mog extends DurableObject<Env> {
     const now = this.now();
     return this.toolTx(key, () => {
       putMeal(this.sql, meal, now);
-      const xp = countXp(this.sql, meal.dayKey, "meal") < XP.mealCap ? [{ id: `xp_meal_${meal.id}`, dayKey: meal.dayKey, at: now, source: "meal", ref: meal.id, label: "Jídlo", xp: XP.meal }] : [];
+      const xp = countXp(this.sql, meal.dayKey, "meal") < XP.mealCap ? [{ id: `xp_meal_${meal.id}`, dayKey: meal.dayKey, at: now, source: "meal", ref: meal.id, label: "Jídlo", xp: rulesOf(this.sql).xp.meal }] : [];
       const promoted = this.awardXp(xp, now);
       const t = mealTotals(meal);
       if (!promoted) this.bumpMascot(meal.leftover && meal.leftover.fraction > 0 ? "leftover" : t.p >= 30 ? "mealProtein" : "meal", meal.dayKey);
@@ -1445,14 +1451,14 @@ export class Mog extends DurableObject<Env> {
     const { dayKey } = w;
     const view = toWorkout(w, allWorkouts(this.sql));
     const records = view.exercises.filter((e) => e.badge?.kind === "record");
-    const xp: Parameters<typeof addXp>[1][] = [{ id: `xp_workout_${w.id}`, dayKey, at: now, source: "workout", ref: w.id, label: "Trénink", xp: XP.workout }];
+    const xp: Parameters<typeof addXp>[1][] = [{ id: `xp_workout_${w.id}`, dayKey, at: now, source: "workout", ref: w.id, label: "Trénink", xp: rulesOf(this.sql).xp.workout }];
     const already = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM xp WHERE source = 'record' AND ref LIKE ?", `${w.id}:%`).one().n;
     let room = XP.recordCap - already;
     for (const r of records) {
       const id = `xp_rec_${w.id}_${r.name}`;
       const exists = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM xp WHERE id = ?", id).one().n > 0;
       if (exists || room <= 0) continue;
-      xp.push({ id, dayKey, at: now, source: "record", ref: `${w.id}:${r.name}`, label: `Rekord: ${r.name}`, xp: XP.record });
+      xp.push({ id, dayKey, at: now, source: "record", ref: `${w.id}:${r.name}`, label: `Rekord: ${r.name}`, xp: rulesOf(this.sql).xp.record });
       room--;
     }
     if (!this.awardXp(xp, now)) this.bumpMascot(records.length ? "record" : "workout", dayKey);
@@ -1583,7 +1589,7 @@ export class Mog extends DurableObject<Env> {
     const now = this.now();
     return this.toolTx(key, () => {
       this.sql.exec("INSERT INTO weights (id, day_key, at, kg) VALUES (?, ?, ?, ?)", newId("wt"), dayKey, at, round(args.kg, 2));
-      if (!this.awardXp([{ id: `xp_weight_${dayKey}`, dayKey, at: now, source: "weight", label: "Vážení", xp: XP.weight }], now)) this.bumpMascot("weight", dayKey);
+      if (!this.awardXp([{ id: `xp_weight_${dayKey}`, dayKey, at: now, source: "weight", label: "Vážení", xp: rulesOf(this.sql).xp.weight }], now)) this.bumpMascot("weight", dayKey);
       const trend = weightTrend(weightPoints(this.sql));
       const change = trendChange(trend, 7);
       const report: Report = { kind: "weight", kg: round(args.kg, 1) };
@@ -1594,13 +1600,36 @@ export class Mog extends DurableObject<Env> {
     });
   }
 
+  /** The person wrote or dictated this turn, so it may carry their wish. A photo or a background job does not. */
+  private spoken(): boolean {
+    const { row } = this.turnRef();
+    return row?.purpose === "user" && !!((JSON.parse(row.body) as InputRequest).text || row.transcript);
+  }
+
+  private controlCtx(): Ctx {
+    return { sql: this.sql, now: this.now(), refMs: this.turnRef().refMs, settings: this.settings(), patchSettings: (patch) => this.applySettings(patch) };
+  }
+
+  /** One change from controls.ts: once per tool call, only on the person's words, all or nothing. */
+  private control(key: string, run: (c: Ctx) => Control): Promise<ToolOutcome> {
+    return this.toolTx(key, () => {
+      if (!this.spoken()) return { text: "Tohle můžu změnit jen na přání v textu nebo hlasovce.", isError: true };
+      const { row, requestId } = this.turnRef();
+      const done = run(this.controlCtx());
+      if ("error" in done) return { text: `${done.error} Nic se nezměnilo.`, isError: true };
+      const now = this.now();
+      if (done.workoutId) this.refreshCards({ kind: "workout", workoutId: done.workoutId }, now);
+      if (done.line) putEntry(this.sql, { seq: 0, id: newId("s"), at: isoLocal(now), type: "system", text: done.line }, now, row?.request_id);
+      this.addChanged(requestId, done.changed, now);
+      return { text: done.text };
+    });
+  }
+
   private toolSetTargets(key: string, change: TargetChange): Promise<ToolOutcome> {
     return this.toolTx(key, () => {
       const { row, requestId } = this.turnRef();
-      if (row?.purpose !== "user" || !((JSON.parse(row.body) as InputRequest).text || row.transcript)) {
-        return { text: "Cíl můžu změnit jen na přání v textu nebo hlasovce.", isError: true };
-      }
-      if (change.kcal == null && change.protein == null && change.goal == null) return { text: "Chybí, co změnit.", isError: true };
+      if (!row || !this.spoken()) return { text: "Cíl můžu změnit jen na přání v textu nebo hlasovce.", isError: true };
+      if (Object.values(change).every((v) => v == null)) return { text: "Chybí, co změnit.", isError: true };
       const done = this.changeTargets(change, row.request_id);
       if (typeof done === "string") return { text: `${done} Nic se nezměnilo.`, isError: true };
       this.addChanged(requestId, ["today", "progress", "settings"], this.now());
@@ -1613,8 +1642,12 @@ export class Mog extends DurableObject<Env> {
   private changeTargets(change: TargetChange, requestId?: string) {
     const now = this.now();
     const done = applyChange(this.sql, change, now);
-    if (typeof done !== "string" && (done.before.kcal !== done.after.kcal || done.before.p !== done.after.p)) {
-      const text = `Denní cíl ${czNum(done.after.kcal)} kcal a ${done.after.p} g bílkovin (předtím ${czNum(done.before.kcal)} kcal a ${done.before.p} g)`;
+    if (typeof done !== "string" && JSON.stringify(done.before) !== JSON.stringify(done.after)) {
+      const { before: b, after: a } = done;
+      const main = a.kcal !== b.kcal || a.p !== b.p;
+      const text = main
+        ? `Denní cíl ${czNum(a.kcal)} kcal a ${a.p} g bílkovin (předtím ${czNum(b.kcal)} kcal a ${b.p} g)`
+        : `Denní cíl: sacharidy ${a.c} g, tuky ${a.f} g, vláknina ${a.fiber} g (předtím ${b.c}, ${b.f} a ${b.fiber} g)`;
       putEntry(this.sql, { seq: 0, id: newId("s"), at: isoLocal(now), type: "system", text }, now, requestId);
     }
     return done;
@@ -1663,35 +1696,6 @@ export class Mog extends DurableObject<Env> {
       );
       this.addChanged(requestId, ["today"], now);
       return { text: `Návrh ${id} je na obrazovce Dnes.` };
-    });
-  }
-
-  private async toolReminder(key: string, args: { at: string; kind: "meal" | "gym" | "sleep" | "checkin"; title: string; body: string }): Promise<ToolOutcome> {
-    const settings = this.settings();
-    if (!settings.reminders.enabled) return { text: "Připomínky má uživatel vypnuté.", isError: true };
-    const now = this.now();
-    const at = resolveTime(args.at, now, "future");
-    if (at === null || at <= now) return { text: "Čas připomínky musí být v budoucnosti ('HH:MM' nebo ISO).", isError: true };
-    if (at > now + 7 * 86_400_000) return { text: "Připomínka může být nejvýš 7 dní dopředu.", isError: true };
-    const dayKey = dayKeyOf(at);
-    const cap = Math.min(settings.reminders.maxPerDay, MAX_REMINDERS_PER_DAY);
-    const { requestId } = this.turnRef();
-    return this.toolTx(key, () => {
-      const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM reminders WHERE day_key = ?", dayKey).one().n;
-      if (n >= cap) return { text: `Na den ${dayKey} už je ${cap} připomínek, víc nejde.`, isError: true };
-      const id = newId("rem");
-      this.sql.exec(
-        "INSERT INTO reminders (id, at, day_key, kind, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        id,
-        at,
-        dayKey,
-        args.kind,
-        plainDashes(args.title).slice(0, 80),
-        plainDashes(args.body).slice(0, 200),
-        now,
-      );
-      this.addChanged(requestId, ["reminders"], now);
-      return { text: `Připomínka ${id} na ${hhmm(at)} (${dayKey}).` };
     });
   }
 
@@ -1756,9 +1760,10 @@ export class Mog extends DurableObject<Env> {
       if (close) return dnesCloseLine(close.mascot);
     }
     const hour = localParts(now).hh;
-    if (hour >= 4 && hour < 9) return dnesLine("late", dayNum);
+    const night = calendarDate(now) !== dayKey; // past midnight, still the evening's day
+    if (night && hour >= 4) return dnesLine("late", dayNum);
     const last = getKv<{ key: MascotKey; counter: number; dayKey: string }>(this.sql, "mascot");
-    const evening = hour >= 20 || hour < 4;
+    const evening = hour >= 20 || night;
     const protein = v.quests.find((q) => q.id === "q_protein");
     if (last && last.dayKey === dayKey) {
       if (evening && last.key === "meal" && protein && protein.progress < 0.7) return dnesLine("proteinLow", dayNum);
@@ -2069,18 +2074,26 @@ export class Mog extends DurableObject<Env> {
     });
   }
 
-  async patchSettings(body: unknown): Promise<RouteResult<Settings>> {
+  /** Inside a write: applies a settings patch, or returns why not. */
+  private applySettings(body: unknown): string | null {
     const next = applySettingsPatch(this.settings(), body);
-    if (typeof next === "string") return fail("bad_request", next);
-    for (const role of ["chat", "photo", "weekly"] as const) {
+    if (typeof next === "string") return next;
+    for (const role of MODEL_ROLES) {
       const provider = next.roles[role].provider;
-      if (isRecord(body) && isRecord(body.roles) && body.roles[role] !== undefined && !this.hasKey(provider)) return fail("bad_request", `Nejdřív připoj klíč ${LABEL[provider]}.`);
+      if (isRecord(body) && isRecord(body.roles) && body.roles[role] !== undefined && !this.hasKey(provider)) return `Nejdřív připoj klíč ${LABEL[provider]}.`;
     }
+    setKv(this.sql, "settings", next);
+    return null;
+  }
+
+  async patchSettings(body: unknown): Promise<RouteResult<Settings>> {
     const now = this.now();
-    await this.write(() => {
-      setKv(this.sql, "settings", next);
-      appendEvent(this.sql, { type: "changed", what: ["settings", "reminders"] }, now);
+    const why = await this.write(() => {
+      const refused = this.applySettings(body);
+      if (!refused) appendEvent(this.sql, { type: "changed", what: ["settings", "reminders"] }, now);
+      return refused;
     });
+    if (why) return fail("bad_request", why);
     this.notify();
     return this.getSettings();
   }
@@ -2144,21 +2157,21 @@ export class Mog extends DurableObject<Env> {
     return this.toolTx(key, () => {
       const { row, refMs, requestId } = this.turnRef();
       const now = this.now();
-      const dayKey = dayKeyOf(now);
-      if (row?.purpose !== "user" || !((JSON.parse(row.body) as InputRequest).text || row.transcript)) {
-        return { text: "Den můžu otevřít jen na přímou žádost v textu nebo hlasovce.", isError: true };
+      const today = dayKeyOf(now);
+      const dayKey = requestedDay ?? dayKeyOf(refMs);
+      if (!row || !this.spoken()) return { text: "Den můžu otevřít jen na přímou žádost v textu nebo hlasovce.", isError: true };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey) || dayKey > today || dayKey < addDays(today, -REOPEN_DAYS)) {
+        return { text: `Otevřít jde den od ${addDays(today, -REOPEN_DAYS)} do ${today}. Nic se nezměnilo.`, isError: true };
       }
-      if (dayKeyOf(refMs) !== dayKey || (requestedDay ?? dayKey) !== dayKey) {
-        return { text: `Otevřít lze jen aktuální den ${dayKey} do 9:00 pražského času. Nic se nezměnilo.`, isError: true };
-      }
-      const close = this.sql.exec<{ request_id: string; at: number; auto: number }>(
-        "SELECT request_id, at, auto FROM day_closes WHERE day_key = ?", dayKey,
-      ).toArray()[0];
+      const close = this.sql.exec<{ request_id: string; at: number }>("SELECT request_id, at FROM day_closes WHERE day_key = ?", dayKey).toArray()[0];
       if (!close) return { text: `Den ${dayKey} už je otevřený. Nic se nezměnilo.` };
-      // Offline requests may arrive after a second close. Input timestamps have second precision.
-      if (close.auto || close.at > row.accepted_at || Math.floor(close.at / 1000) > Math.floor(refMs / 1000)) {
+      // Offline requests may arrive after a second close. Input timestamps have second precision. A close of an earlier
+      // day that came by itself is dated to that day's end, so it never gets here.
+      if (close.at > row.accepted_at || Math.floor(close.at / 1000) > Math.floor(refMs / 1000)) {
         return { text: "Den byl mezitím znovu nebo automaticky uzavřen. Zůstal zavřený.", isError: true };
       }
+      // An old day closes again by itself when the next day starts, with XP counted from the corrected diary.
+      if (dayKey < today) setKv(this.sql, "autoclose_checked", today);
       // Revoke only the close, including any mission and streak bonuses. Keep the diary and its XP.
       this.sql.exec("DELETE FROM xp WHERE day_key = ? AND source = 'close'", dayKey);
       this.sql.exec("DELETE FROM day_closes WHERE day_key = ?", dayKey);
@@ -2166,9 +2179,9 @@ export class Mog extends DurableObject<Env> {
       if (weekdayIndex(dayKey) === 6) {
         this.sql.exec("UPDATE weekly SET status = 'reopened', summary = NULL, submission_id = NULL WHERE week_start = ?", weekStart(dayKey));
       }
-      putEntry(this.sql, { seq: 0, id: newId("s"), at: isoLocal(now), type: "system", text: "Den znovu otevřen" }, now, row.request_id);
+      putEntry(this.sql, { seq: 0, id: newId("s"), at: isoLocal(now), type: "system", text: dayKey === today ? "Den znovu otevřen" : `Den ${czechDate(dayKey)} znovu otevřen` }, now, row.request_id);
       this.addChanged(requestId, ["today", "progress"], now);
-      return { text: `Den ${dayKey} je znovu otevřený. Všechny zápisy zůstaly uložené.` };
+      return { text: `Den ${dayKey} je znovu otevřený. Všechny zápisy zůstaly uložené.${dayKey < today ? ` Sám se znovu uzavře v ${Math.max(dayStartHour(addDays(today, 1)), NIGHT_END)}:00 a body přepočítá.` : ""}` };
     });
   }
 
@@ -2201,7 +2214,7 @@ export class Mog extends DurableObject<Env> {
     const v = dayView(this.sql, dayKey);
     const rankBefore = rank(totalXp(this.sql));
     const streak = computeStreak({ activeDays: activeDays(this.sql), today: dayKey, todayClosed: true }).streak;
-    const items = closeXp(v.quests, v.totals.kcal, v.facts.mealsCount, streak.days, v.targets.kcal);
+    const items = closeXp(v.quests, v.totals.kcal, v.facts.mealsCount, streak.days, v.targets.kcal, rulesOf(this.sql));
     items.forEach((it, i) => addXp(this.sql, { id: `xp_close_${dayKey}_${i}`, dayKey, at: now, source: "close", label: it.label, xp: it.xp }));
     const rankAfter = rank(totalXp(this.sql));
     const promoted = rankAfter.id !== rankBefore.id;
@@ -2245,10 +2258,13 @@ export class Mog extends DurableObject<Env> {
     return result;
   }
 
-  /** Days that ended with activity but were never closed get closed at their end, so no XP is lost. */
+  /**
+   * Days that ended with activity but were never closed get closed at their end, so no XP is lost. A day that ends in
+   * the night waits until 4:00, so a late dinner still gets in.
+   */
   private async autoClose(now: number): Promise<void> {
     const today = dayKeyOf(now);
-    if (getKv<string>(this.sql, "autoclose_checked") === today) return;
+    if (getKv<string>(this.sql, "autoclose_checked") === today || (calendarDate(now) === today && localParts(now).hh < NIGHT_END)) return;
     const open = [...activeDays(this.sql)].filter((d) => d < today && !isDayClosed(this.sql, d)).sort();
     await this.write(() => {
       for (const d of open) {

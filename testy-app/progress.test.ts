@@ -67,3 +67,17 @@ test('a proposed target replaces the verdict; older servers show no target', () 
   expect(v.target.replace(/\u00a0/g, ' ')).toBe('2 300 kcal · 150 g bílkovin');
   expect(v.proposed.replace(/\u00a0/g, ' ')).toBe('2 150');
 });
+
+test('the waist has its own line; older servers show none', () => {
+  const p = sample();
+  expect(progressView('', p).hasWaist).toBe(false);
+  p.waist = { points: [], latest: null };
+  expect(progressView('', p)).toMatchObject({ hasWaist: true, waistLatest: '', waistSpark: '' });
+  expect(progressView('', p).waistChange).toContain('Napiš kouči');
+  p.waist = { points: [{ dayKey: '2026-12-10', cm: 86.5 }], latest: 86.5 };
+  expect(progressView('', p)).toMatchObject({ waistLatest: '86,5 cm', waistChange: 'První měření 10. 12.' });
+  p.waist = { points: [{ dayKey: '2026-12-10', cm: 86.5 }, { dayKey: '2026-12-20', cm: 85 }], latest: 85 };
+  const v = progressView('', p);
+  expect(v.waistChange).toMatch(/^[-−]1,5 cm od 10\. 12\.$/);
+  expect(v.waistSpark).not.toBe('');
+});

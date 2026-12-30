@@ -19,12 +19,13 @@ const S = 'https://gym.test';
 // A small server with the same contract as POST /v1/sets and GET /v1/training.
 let online = true, loseAnswer = false, status = 200;
 let posts: any[] = [];
+let dayStarts: { from: string; hour: number }[] | undefined;
 let sets: { id: string; name: string; kg: number; reps: number }[] = [];
 const training = () => {
   const names = [...new Set(sets.map((s) => s.name))];
   return {
     next: { title: 'Trénink B', exercises: [{ name: 'Lat Pulldown', target: '2 × 8-12 @ 55 kg' }, { name: 'Shoulder Press', target: '2 × 8 @ 67,5 kg' }] },
-    latest: null, history: [], coachNote: null,
+    latest: null, history: [], coachNote: null, ...(dayStarts ? { dayStarts } : {}),
     log: { dayKey: DAY, today: names.map((name) => ({ name, sets: sets.filter((s) => s.name === name).map(({ id, kg, reps }) => ({ id, kg, reps })) })),
       recent: [{ name: 'Bench Press', dayKey: '2026-12-14', sets: [{ kg: 60, reps: 9 }, { kg: 60, reps: 10 }] }, { name: 'Shoulder Press', dayKey: '2026-12-15', sets: [{ kg: 45, reps: 10 }, { kg: 65, reps: 8 }] }] },
   };
@@ -47,7 +48,7 @@ const tap = (name: string, kg: number, reps: number) => tapSet(storage, S, name,
 const flush = () => flushSets(store, storage, S);
 
 beforeEach(async () => {
-  diskFull = false; online = true; loseAnswer = false; status = 200; posts = []; sets = [];
+  diskFull = false; online = true; loseAnswer = false; status = 200; posts = []; sets = []; dayStarts = undefined;
   await forgetSets(storage, S);
   await latestTraining(store, storage, S);
 });
@@ -129,12 +130,26 @@ test('offers the next set from last time, from the plan, or from today once it w
   expect(new Set(v.lifts.map((l) => l.name)).size).toBe(v.lifts.length);
 });
 
-test('the day turns at 9:00, and an answer kept from yesterday becomes last time', async () => {
-  expect(logicalDay(Date.UTC(2026, 11, 19, 7, 59), 60)).toBe(DAY);
-  expect(logicalDay(Date.UTC(2026, 11, 19, 8, 0), 60)).toBe('2026-12-19');
+test('the day turns at midnight, and an answer kept from yesterday becomes last time', async () => {
+  expect(logicalDay(Date.UTC(2026, 11, 18, 22, 59), 60)).toBe(DAY);
+  expect(logicalDay(Date.UTC(2026, 11, 18, 23, 0), 60)).toBe('2026-12-19');
   await tap('Bench Press', 70, 10);
   await flush();
   await latestTraining(store, storage, S);
   const next = await tapLog(storage, S, NOW + 86_400_000, OFF);
   expect(next.lifts.find((l) => l.name === 'Bench Press')).toMatchObject({ sets: [], last: 'Minule (18. 12.): 70 kg × 10', kg: '70' });
+});
+
+test('a day that starts at another hour takes the set of that day', async () => {
+  const starts = [{ from: '2026-01-01', hour: 9 }, { from: '2026-12-19', hour: 5 }];
+  const at = (day: number, hour: number) => Date.UTC(2026, 11, day, hour - 1);
+  expect(logicalDay(at(19, 4), OFF, starts)).toBe(DAY);
+  expect(logicalDay(at(19, 6), OFF, starts)).toBe('2026-12-19');
+  expect(logicalDay(at(18, 6), OFF, starts)).toBe('2026-12-17'); // an older day keeps its hour
+  dayStarts = starts;
+  await latestTraining(store, storage, S);
+  online = false;
+  await tapSet(storage, S, 'Bench Press', 70, 10, '', at(19, 6), OFF);
+  const sets = async (hour: number) => (await tapLog(storage, S, at(19, hour), OFF)).lifts.find((l) => l.name === 'Bench Press')!.sets.length;
+  expect([await sets(4), await sets(7)]).toEqual([0, 1]);
 });

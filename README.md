@@ -39,7 +39,7 @@ Stejně se nakreslí i cviky, které trénuješ. Bez fotky uvidíš kreslené il
 
 - **Jídlo:** odhadne kalorie a živiny, restauraci nebo výrobek dohledá na webu a přečte i etiketu.
 - **Trénink:** 876 cviků s českým návodem, 691 z nich s obrázkem. Plán na míru, zápis na ťuknutí, pauzy a rekordy.
-- **Kouč:** poradí, co sníst dál a kolik si příště naložit.
+- **Kouč:** poradí, co sníst dál a kolik si příště naložit. Plán, denní cíl i připomínky změníš tím, že mu napíšeš.
 - **Denní cíl:** po dvou až třech týdnech ho přepočítá podle toho, co opravdu jíš a vážíš. O změně rozhoduješ ty.
 
 ## Jak to spustit
@@ -59,7 +59,7 @@ Nejdřív se chceš podívat? [V prohlížeči](docs/aplikace.md#vyzkoušení-v-
 - Text, hlas a fotky zpracovává OpenAI nebo Anthropic, podle toho, čí klíč používáš. Selfie server po vytvoření ikony smaže.
 - Token nikomu nedávej. Kdo ho má, vidí všechno.
 - S bezplatným Apple ID se aplikace instaluje každých 7 dní znovu. Data zůstanou.
-- Den začíná v 9:00, takže jídlo ve dvě ráno patří k předchozímu dni.
+- Den začíná o půlnoci. Když jíš i v noci, napiš kouči jinou hodinu, třeba 4:00. Noční jídlo pak patří k předchozímu dni.
 
 ## Chceš něco přidat
 

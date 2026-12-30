@@ -183,7 +183,7 @@ component SetupScreen
           if page == "konec" or only == "profil"
             Card()
               text "Co má kouč vědět" font="-exact-headline" id="setup-note-label"
-              textarea value=note input=typeNote rows=4 maxlength=500 placeholder="Třeba: nejím ryby, bolí mě pravé rameno, trénuju ráno." aria-labelledby="setup-note-label"
+              textarea value=note input=typeNote rows=4 maxlength=1500 placeholder="Třeba: nejím ryby, bolí mě pravé rameno, trénuju ráno." aria-labelledby="setup-note-label"
                 width="100%" box-sizing="border-box" padding=12 border-radius=10 border="1px solid hairline" background-color="card.inset" color="ink" testId="setup-note"
               text "Nepovinné. Přečte si to před každou odpovědí." font="-exact-footnote" color="ink.soft"
           if page == "konec"

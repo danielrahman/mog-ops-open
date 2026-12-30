@@ -5,7 +5,7 @@ import { TARGETS } from "../../spec/game";
 import { putMeal, putWorkout } from "../src/store";
 import { api, resetAll, setNow, stub } from "./helpers";
 
-beforeEach(resetAll);
+beforeEach(() => resetAll());
 
 async function read() {
   const res = await api<Progress>("GET", "/v1/progress");

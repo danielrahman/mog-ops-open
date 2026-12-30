@@ -6,6 +6,7 @@ import { isRecord, plainDashes } from "./util";
 
 export const PROFILE_KEY = "profile";
 const GOALS: Goal[] = ["cut", "keep", "gain"];
+export const NOTE_MAX = 1500;
 const GEARS: Gear[] = ["gym", "dumbbells", "bodyweight"];
 const LIFT = /^[\p{L}][\p{L}0-9 °()'’./+&–-]{1,99}$/u;
 
@@ -14,6 +15,8 @@ export const setupDone = (sql: SqlStorage): boolean => getKv(sql, PROFILE_KEY) !
 export function profileOf(sql: SqlStorage): Profile {
   return getKv<Profile>(sql, PROFILE_KEY) ?? DEFAULT_PROFILE;
 }
+
+export const saveProfile = (sql: SqlStorage, profile: Profile): void => setKv(sql, PROFILE_KEY, profile);
 
 export const saveTargets = (sql: SqlStorage, goal: Goal, targets: Targets): void => setKv(sql, PROFILE_KEY, { ...profileOf(sql), goal, targets });
 
@@ -49,7 +52,7 @@ function bodyFromBody(value: unknown): Body | string {
   return { kg, cm, birthYear, sex: sex as Sex, activity: activity as Activity };
 }
 
-function planFromBody(value: unknown): PlanDay[] | string {
+export function planFromBody(value: unknown): PlanDay[] | string {
   if (!Array.isArray(value) || value.length < 1 || value.length > LETTERS.length) return `Plán musí mít 1-${LETTERS.length} tréninků.`;
   const plan: PlanDay[] = [];
   for (const [i, raw] of value.entries()) {
@@ -75,8 +78,8 @@ export function profileFromBody(body: unknown): Profile | string {
   if (!isRecord(body)) return "Tělo požadavku musí být objekt.";
   const name = line(body.name, 40);
   if (name === null) return "Jméno může mít nejvýš 40 znaků.";
-  const note = line(body.note ?? "", 500);
-  if (note === null) return "Poznámka pro kouče může mít nejvýš 500 znaků.";
+  const note = line(body.note ?? "", NOTE_MAX);
+  if (note === null) return `Poznámka pro kouče může mít nejvýš ${NOTE_MAX} znaků.`;
   if (!GOALS.includes(body.goal as Goal)) return "Vyber cíl.";
   if (!GEARS.includes(body.gear as Gear)) return "Vyber vybavení.";
   const targets = targetsFromBody(body.targets);

@@ -355,36 +355,29 @@ component App
     send settingsSaved = forgetMemory(server, id)
 
   // ---------- reminders ----------
-  // The server plans at most three a day. Each is a local one-shot notification in one of
-  // three slots, so a changed plan replaces a slot and a shorter one clears the rest.
+  // The server lists the next seven days. The nearest eight are local one-shot notifications,
+  // one in each slot, so a changed plan replaces a slot and a shorter one clears the rest.
   task planner when server != "" and settings.loaded key=reminderKey
     change(planReminders)
   action planReminders
+    planReminder(0)
+    planReminder(1)
+    planReminder(2)
+    planReminder(3)
+    planReminder(4)
+    planReminder(5)
+    planReminder(6)
+    planReminder(7)
+  action planReminder(slot: number)
     let now = time.epochAtZero + performanceNow()
-    match reminders.at(0)
+    match reminders.at(slot)
       case some(r)
         if remindersOn and r.at > now
-          showNotification(title=r.title, body=r.body, tag="mog-0", showTrigger=r.at, navigate=r.route)
+          showNotification(title=r.title, body=r.body, tag=`mog-${slot}`, showTrigger=r.at, navigate=r.route)
         else
-          closeNotification(tag="mog-0")
+          closeNotification(tag=`mog-${slot}`)
       case none
-        closeNotification(tag="mog-0")
-    match reminders.at(1)
-      case some(r)
-        if remindersOn and r.at > now
-          showNotification(title=r.title, body=r.body, tag="mog-1", showTrigger=r.at, navigate=r.route)
-        else
-          closeNotification(tag="mog-1")
-      case none
-        closeNotification(tag="mog-1")
-    match reminders.at(2)
-      case some(r)
-        if remindersOn and r.at > now
-          showNotification(title=r.title, body=r.body, tag="mog-2", showTrigger=r.at, navigate=r.route)
-        else
-          closeNotification(tag="mog-2")
-      case none
-        closeNotification(tag="mog-2")
+        closeNotification(tag=`mog-${slot}`)
 
   // ---------- dictation ----------
   // A tap on the mic records; the cross throws the recording away and the square stops it.

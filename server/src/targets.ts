@@ -47,17 +47,34 @@ export function targetsView(sql: SqlStorage, now: number): NonNullable<Progress[
 export interface TargetChange {
   kcal?: number | null;
   protein?: number | null;
+  carbs?: number | null;
+  fat?: number | null;
+  fiber?: number | null;
   goal?: Goal | null;
 }
 
 /** A change from the app's request body, or what is wrong with it. */
 export function changeFromBody(body: unknown): TargetChange | string {
   if (!isRecord(body)) return "Tělo požadavku musí být objekt.";
-  const { kcal, p, goal } = body;
-  if (kcal === undefined && p === undefined && goal === undefined) return "Chybí nový cíl.";
+  const { kcal, p, c, f, fiber, goal } = body;
+  if ([kcal, p, c, f, fiber, goal].every((v) => v === undefined)) return "Chybí nový cíl.";
   if (goal !== undefined && !GOALS.includes(goal as Goal)) return "Neznámý cíl.";
-  if ([kcal, p].some((v) => v !== undefined && typeof v !== "number")) return "Cíl musí být číslo.";
-  return { kcal: kcal as number | undefined, protein: p as number | undefined, goal: goal as Goal | undefined };
+  if ([kcal, p, c, f, fiber].some((v) => v !== undefined && typeof v !== "number")) return "Cíl musí být číslo.";
+  return { kcal: kcal as number | undefined, protein: p as number | undefined, carbs: c as number | undefined, fat: f as number | undefined, fiber: fiber as number | undefined, goal: goal as Goal | undefined };
+}
+
+/** The new target. Carbs, fat and fiber the person chose stay; what nobody chose follows from energy and protein. */
+function nextTargets(old: Targets, kcal: number, p: number, { carbs, fat, fiber }: TargetChange): Targets | string {
+  const range = (v: number | null | undefined, lo: number, hi: number) => v == null || (Number.isInteger(v) && v >= lo && v <= hi);
+  if (!range(carbs, 0, 900) || !range(fat, 20, 300) || !range(fiber, 10, 80)) return "Sacharidy zadej 0-900 g, tuky 20-300 g a vlákninu 10-80 g, celá čísla.";
+  if (kcal === old.kcal && p === old.p && carbs == null && fat == null && fiber == null) return old;
+  const plain = targetsFrom(kcal, p);
+  const usual = targetsFrom(old.kcal, old.p);
+  const f = fat ?? (carbs != null ? Math.round((kcal - 4 * p - 4 * carbs) / 9) : old.f === usual.f ? plain.f : old.f);
+  const c = carbs ?? Math.round((kcal - 4 * p - 9 * f) / 4);
+  if (f < 20 || c < 0) return "Na tolik kalorií tyhle makroživiny nevychází. Uprav kalorie, nebo některou z nich.";
+  if (Math.abs(4 * p + 4 * c + 9 * f - kcal) > Math.max(50, kcal * 0.05)) return `Makroživiny dávají ${4 * p + 4 * c + 9 * f} kcal, cíl je ${kcal}. Uprav kalorie, nebo některou z nich.`;
+  return { ...plain, f, c, fiber: fiber ?? (old.fiber === usual.fiber ? plain.fiber : old.fiber) };
 }
 
 /** Sets the target, or confirms it when nothing differs. Returns both states, or why it was refused. Call inside a write. */
@@ -71,8 +88,8 @@ export function applyChange(sql: SqlStorage, change: TargetChange, now: number):
   if (!Number.isInteger(kcal) || kcal < KCAL_MIN || kcal > KCAL_MAX) return `Kalorie musí být celé číslo ${KCAL_MIN}-${KCAL_MAX}.`;
   if (!Number.isInteger(p) || p < 40 || p > 350) return "Bílkoviny musí být celé číslo 40-350 g.";
   if (kcal < floor && kcal < profile.targets.kcal) return `Pod ${floor} kcal denně tady cíl nejde nastavit.`;
-  const same = kcal === profile.targets.kcal && p === profile.targets.p;
-  const after = same ? profile.targets : targetsFrom(kcal, p);
+  const after = nextTargets(profile.targets, kcal, p, change);
+  if (typeof after === "string") return after;
   saveTargets(sql, goal, after);
   setKv(sql, DECIDED, dayKeyOf(now));
   return { before: profile.targets, after, goal };

@@ -223,6 +223,8 @@ test "Progres shows the check-in, strength and the weight, without looks"
   expect tree has "weight-chart"
   expect tree missing "routine-skin"
   expect tree missing "looks"
+  expect tree has "waist-latest"
+  expect tree has "waist-change"
 
 test "Progres proposes a new daily target and one tap takes it"
   type "conn-token" "mog-dev"

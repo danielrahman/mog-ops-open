@@ -1,5 +1,10 @@
-// Time in Europe/Prague and the logical day (DayKey), which starts at DAY_START_HOUR (9:00).
-import { DAY_START_HOUR } from "../../spec/game";
+// Time in Europe/Prague and the logical day (DayKey), which starts at midnight unless the person chose another hour.
+import { startHour, type DayStart } from "../../spec/rules";
+
+// One Durable Object serves one person. It sets this when it wakes and when the hour changes (rules.ts).
+let dayStarts: readonly DayStart[] = [];
+export const setDayStarts = (starts: readonly DayStart[]): void => void (dayStarts = starts);
+export const dayStartHour = (key: string): number => startHour(dayStarts, key);
 
 export const TIME_ZONE = "Europe/Prague";
 export const WEEKDAY_SHORT = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"] as const;
@@ -59,7 +64,7 @@ export function calendarDate(ms: number): string {
 export function dayKeyOf(ms: number): string {
   const p = localParts(ms);
   const key = ymd(p.y, p.m, p.d);
-  return p.hh < DAY_START_HOUR ? addDays(key, -1) : key;
+  return p.hh < dayStartHour(key) ? addDays(key, -1) : key;
 }
 
 export function addDays(key: string, n: number): string {
@@ -88,7 +93,7 @@ export function localToMs(key: string, hh: number, mm = 0): number {
 }
 
 export function dayStartMs(key: string): number {
-  return localToMs(key, DAY_START_HOUR);
+  return localToMs(key, dayStartHour(key));
 }
 
 export function dayEndMs(key: string): number {

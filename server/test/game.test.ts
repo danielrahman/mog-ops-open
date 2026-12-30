@@ -9,7 +9,7 @@ import { fakeModels } from "../src/testing";
 import { fakeTranscripts } from "../src/stt";
 import { allEvents, api, call, drain, mediaId, reply, resetAll, setNow, textInput } from "./helpers";
 
-beforeEach(resetAll);
+beforeEach(() => resetAll());
 
 type Item = { sugars?: number; freeSugars?: number; nutrients?: Meal["items"][number]["nutrients"]; name: string; portion: string; kcal: number; low: number; high: number; p: number; c: number; f: number; fiber: number; dbId?: string; tag?: string };
 
@@ -301,16 +301,27 @@ describe("reopening a day through the coach", () => {
     expect((await close("same")).json).toEqual(final);
   });
 
-  it("never reopens a different day, including an offline request that crosses 09:00", async () => {
+  it("reopens an earlier day on request, leaves today alone and closes it again the next morning with new rewards", async () => {
     await logMeal("2026-12-14T23:00:00+01:00", "Večeře", [item("Kuře", 500, 35)]);
-    setNow("2026-12-15T09:05:00+01:00");
-    const current = (await close("new-day")).json;
-    await reopen("2026-12-15T09:06:00+01:00", { dayKey: "2026-12-14" });
-    fakeModels.openai.setResponses([call("reopen_day", {}), reply("Starší den zůstal zavřený.")]);
-    await api("POST", "/v1/inputs", textInput("Otevři den", { createdAt: "2026-12-15T08:59:59+01:00" }));
-    await drain();
-    expect((await api("GET", "/v1/export/2026-12-14")).text).toContain("**Uzavřeno.**");
-    expect(await today()).toMatchObject({ closed: true, rank: current.rankAfter });
+    setNow("2026-12-15T10:00:00+01:00");
+    await today(); // closes the 14th by itself
+    const status = async () => (await api("GET", "/v1/export/2026-12-14")).text;
+    expect(await status()).toContain("**Uzavřeno.**");
+    const { days } = (await today()).streak;
+    await reopen("2026-12-15T10:06:00+01:00", { dayKey: "2026-12-14" });
+    expect(await status()).toContain("**Neuzavřeno.**");
+    expect(await today()).toMatchObject({ dayKey: "2026-12-15", closed: false, streak: { days } });
+    await logMeal("2026-12-15T10:10:00+01:00", "Oběd", [item("Kuře", 1700, 100)], { at: "2026-12-14T14:00:00+01:00" });
+    expect(await status()).toContain("**Neuzavřeno.**");
+    setNow("2026-12-16T09:01:00+01:00");
+    await today();
+    expect(await status()).toContain("**Uzavřeno.**");
+    expect(await status()).toContain("Kalorie v cíli");
+    // Neither the future nor a day too far back.
+    for (const dayKey of ["2026-12-17", "2026-09-01", "včera"]) {
+      await reopen("2026-12-16T09:05:00+01:00", { dayKey });
+      expect(await status()).toContain("**Uzavřeno.**");
+    }
   });
 
   it("drops Sunday's summary on reopen and rebuilds it with the updated meals at the automatic close", async () => {

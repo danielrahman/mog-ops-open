@@ -14,7 +14,7 @@ import { fakeModels } from "../src/testing";
 import { fakeSearch, openaiSearcher } from "../src/websearch";
 import { api, call, drain, reply, resetAll, stub, textInput } from "./helpers";
 
-beforeEach(resetAll);
+beforeEach(() => resetAll());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

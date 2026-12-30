@@ -78,7 +78,7 @@ component ProgresScreen
                     text movement.month font="-exact-subheadline" testId="health-month"
                   if movement.year != ""
                     text movement.year font="-exact-subheadline" testId="health-year"
-                  text "Kroky se počítají od půlnoci, jídlo od 9 ráno. Dny bez měření průměr neovlivní. Aktivní energie nemění cíl jídla." color="ink.soft" font="-exact-footnote"
+                  text "Kroky se počítají od půlnoci, jídlo od začátku tvého dne. Dny bez měření průměr neovlivní. Aktivní energie nemění cíl jídla." color="ink.soft" font="-exact-footnote"
                   text "Jen v tomto telefonu. Vypnutím smažeš místní kopii. Údaje v Apple Zdraví zůstanou." color="ink.soft" font="-exact-footnote"
                   row flex-wrap="wrap" gap=12
                     button press=syncHealth disabled=busy min-height=44 buttonStyle="bordered" testId="health-sync"
@@ -164,7 +164,7 @@ component ProgresScreen
           else
             Card()
               text "První týden" font="-exact-headline"
-              text "Začni jídlem nebo tréninkem. Den se sám uzavře v 9 ráno a pak tu uvidíš první souhrn." color="ink.soft"
+              text "Začni jídlem nebo tréninkem. Den se po skončení sám uzavře a pak tu uvidíš první souhrn." color="ink.soft"
           if progress.target != ""
             Card()
               row align-items="baseline" gap=8 flex-wrap="wrap"
@@ -218,6 +218,17 @@ component ProgresScreen
                 for g in progress.grid key=g.label
                   text g.label position="absolute" right=0 top=`calc(${g.y / 1.5}% - 15px)`
                     font-size="min(-exact-caption2, 13px)" color="ink.soft" font-variant-numeric="tabular-nums" aria-hidden=true
+
+            if progress.hasWaist
+              row align-items="center" gap=8 flex-wrap="wrap" padding-top=12 border-top="1px solid hairline" testId="waist"
+                column flex="1 1 9rem" min-width=0 gap=2
+                  text "Pas" font="-exact-headline" role="heading" aria-level=3
+                  text progress.waistChange font="-exact-subheadline" color="ink.soft" testId="waist-change"
+                if progress.waistSpark != ""
+                  svg width=52 height=20 viewBox="0 0 64 22" aria-hidden=true flex-shrink=0
+                    polyline points=progress.waistSpark fill="none" stroke="graphic" stroke-width=2.5 stroke-linecap="round" stroke-linejoin="round"
+                if progress.waistLatest != ""
+                  text progress.waistLatest font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="waist-latest"
 
 component Stat
   props

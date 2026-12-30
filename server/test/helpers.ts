@@ -7,10 +7,11 @@ import { fakeTranscripts } from "../src/stt";
 import { fakeModels, testClock } from "../src/testing";
 import { ICON_KEY, type StoredIcon } from "../src/icon";
 import { setKv } from "../src/store";
+import { OLD_DAY_START } from "../../spec/rules";
 import { fakeKt } from "../src/kt";
 import { fakePhotoRead } from "../src/photoread";
 import { fakeSearch } from "../src/websearch";
-import { isoLocal } from "../src/time";
+import { isoLocal, setDayStarts } from "../src/time";
 
 export const TOKEN = "test-token";
 export const BASE = "http://mog.test";
@@ -107,12 +108,18 @@ export function mediaId(): string {
 /**
  * Fresh storage, fresh Durable Object, no scripted responses, real clock. reset() clears only objects that are running
  * (checked with a probe: after abort or eviction it leaves the data), so wake the object first and abort afterwards.
+ * The tests live with days from 9:00, which cross midnight; `midnight` leaves the default.
  */
-export async function resetAll(): Promise<void> {
+export async function resetAll({ midnight = false } = {}): Promise<void> {
   await stub().ping();
   await reset();
   await abortAllDurableObjects();
   testClock.offsetMs = 0;
+  await runInDurableObject(stub(), (_, state) => {
+    const starts = midnight ? [] : [OLD_DAY_START];
+    setKv(state.storage.sql, "day_starts", starts);
+    setDayStarts(starts);
+  });
   fakeModels.anthropic.setResponses([]);
   fakeModels.openai.setResponses([]);
   fakeModels.anthropic.state.callCount = 0;

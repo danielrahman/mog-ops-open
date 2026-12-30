@@ -91,6 +91,7 @@
   "latest": 75.1,
   "change4w": -0.3
  },
+ "waist": { "points": [{ "dayKey": "2026-11-15", "cm": 86.5 }, { "dayKey": "2026-11-29", "cm": 85.5 }, { "dayKey": "2026-12-13", "cm": 84.5 }], "latest": 84.5 },
  "looks": {
   "photos": [
    {

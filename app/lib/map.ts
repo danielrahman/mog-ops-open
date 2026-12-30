@@ -555,7 +555,7 @@ function weekDetail(c: Progress['checkin']) {
   const count = c?.daysLogged ?? 0;
   if (!detail) return {
     workouts: '', averages: [], goalHits: '', dates: [],
-    basis: !count ? 'Den se sám uzavře v 9 ráno a pak tu uvidíš zapsaná jídla.'
+    basis: !count ? 'Den se po skončení sám uzavře a pak tu uvidíš zapsaná jídla.'
       : count === 1 ? 'První záznam. Na trend je zatím brzy.'
       : `Denní průměr za ${count} ${plural(count, 'den', 'dny', 'dní')} se záznamem jídla.`,
   };
@@ -581,7 +581,7 @@ function weekDetail(c: Progress['checkin']) {
   const basis = [
     !meals.length ? 'Zatím žádný uzavřený den s jídlem.' : meals.length < 7 ? 'Průměr počítáme jen ze dnů s jídlem.' : '',
     days.some(d => d.status === 'open') ? 'Neuzavřené dny se do souhrnu nepočítají.'
-      : detail.todayOpen ? 'Dnešek se započítá, až v 9 ráno skončí.' : '',
+      : detail.todayOpen ? 'Dnešek se započítá, až skončí.' : '',
   ].filter(Boolean).join(' ');
   const dates = [...days].reverse().map(d => {
     const t = d.totals;
@@ -614,6 +614,7 @@ export function progressView(server: string, p: Progress): ProgressView {
   const step = hi - lo > 2 ? 1 : 0.5;
   for (let v = lo; v <= hi + 1e-9 && grid.length < 6; v += step) grid.push({ y: Y(v), label: dec(v) });
   const end = trend[trend.length - 1];
+  const waist = p.waist?.points ?? [];
   const c = p.checkin;
   const days = c?.days ?? [];
   const count = c?.daysLogged ?? 0;
@@ -650,6 +651,12 @@ export function progressView(server: string, p: Progress): ProgressView {
       : pts.length ? `První vážení ${dateShort(pts[0].dayKey)} Další bod přibude po vážení v jiný den.` : 'Zvaž se po probuzení, ideálně před jídlem.',
     dots: pts.map((x) => ({ x: X(x.dayKey), y: Y(x.kg) })),
     trend: trend.map((x) => `${X(x.dayKey)},${Y(x.kg)}`).join(' '),
+    hasWaist: !!p.waist,
+    waistLatest: p.waist?.latest != null ? `${dec(p.waist.latest)} cm` : '',
+    waistChange: !waist.length ? 'Napiš kouči třeba „pas 84 cm“.'
+      : waist.length > 1 ? `${signed(round1(waist[waist.length - 1].cm - waist[0].cm))} cm od ${dateShort(waist[0].dayKey)}`
+      : `První měření ${dateShort(waist[0].dayKey)}`,
+    waistSpark: spark(waist.map((x) => x.cm)),
     endX: end ? X(end.dayKey) : 0,
     endY: end ? Y(end.kg) : 0,
     grid,

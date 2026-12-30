@@ -2,10 +2,11 @@
 // Types only, no runtime code, so both sides can `import type` from here.
 // Semantics, auth, errors and the event stream: see API.md next to this file.
 
+import type { DayStart } from './rules.ts';
 import type { Goal, TargetAdvice } from './targets.ts';
 
 export type ISODateTime = string; // "2026-12-14T21:04:00+01:00", always with offset
-export type DayKey = string; // "2026-12-14": logical day, starts at DAY_START_HOUR (9:00) Europe/Prague
+export type DayKey = string; // "2026-12-14": logical day, starts at midnight Europe/Prague, or at the hour the person chose (rules.ts)
 
 export type Provider = 'anthropic' | 'openai';
 export type Confidence = 'low' | 'mid' | 'high';
@@ -296,11 +297,13 @@ export interface MascotLine {
 
 export interface Training {
   next: { title: string; when?: string; exercises: { name: string; target: string; note?: string }[] } | null;
-  // The plan for the workout already being logged, up to the 09:00 rollover.
+  // The plan for the workout already being logged, up to the end of the day.
   currentPlan?: NonNullable<Training['next']>;
   latest: Workout | null;
   history: { id: string; at: ISODateTime; title: string; volumeKg: number; effort?: number }[];
   coachNote: { title: string; body: string } | null;
+  /** Days that start at another hour than midnight, for the app's own count of the day. Absent on older servers. */
+  dayStarts?: DayStart[];
   /** For logging sets by a tap, without the coach. Absent on older servers. */
   log?: {
     dayKey: DayKey; // the logical day `today` belongs to
@@ -365,6 +368,8 @@ export interface Progress {
     latest: number | null;
     change4w: number | null;
   };
+  /** Absent on older servers. */
+  waist?: { points: { dayKey: DayKey; cm: number }[]; latest: number | null };
   /** Always empty since 23. 12. 2026. Kept so an app installed before that date still opens Progres. */
   looks?: { photos: never[]; routines: never[] };
   /** The daily target and what the diary says about it. Absent on older servers. */
@@ -463,7 +468,7 @@ export const ROUTES = {
   workout: 'GET /v1/workouts/:id', // -> Workout
   patchWorkout: 'PATCH /v1/workouts/:id', // { effort } -> Workout
   progress: 'GET /v1/progress', // -> Progress
-  targets: 'PATCH /v1/targets', // { kcal?, p?, goal? } -> Progress; the current kcal confirms the target for a week
+  targets: 'PATCH /v1/targets', // { kcal?, p?, c?, f?, fiber?, goal? } -> Progress; the current kcal confirms the target for a week
   brief: 'POST /v1/brief/:id/:action', // action accept|another -> Today
   closeDay: 'POST /v1/day/close', // { requestId } -> DayClose
   settings: 'GET /v1/settings', // -> Settings

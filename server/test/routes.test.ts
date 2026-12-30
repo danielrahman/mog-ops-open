@@ -7,7 +7,7 @@ import { fakeTranscripts } from "../src/stt";
 import { fakeModels } from "../src/testing";
 import { allEvents, api, BASE, call, calls, drain, mediaId, reply, resetAll, setNow, TOKEN, textInput } from "./helpers";
 
-beforeEach(resetAll);
+beforeEach(() => resetAll());
 
 async function turn(text: string, responses: Parameters<typeof fakeModels.anthropic.setResponses>[0]): Promise<InputAccepted> {
   fakeModels.openai.setResponses(responses);
@@ -316,7 +316,7 @@ describe("settings and memory", () => {
     expect(s.json.stt).toEqual({ provider: "openai", model: "gpt-transcribe" });
     expect(s.json.available.map((a) => a.provider)).toEqual(["anthropic", "openai"]);
     expect(s.json.usage.byProvider.map((b) => b.provider)).toEqual(["anthropic", "openai"]);
-    expect(s.json.reminders).toEqual({ enabled: true, maxPerDay: 3 });
+    expect(s.json.reminders).toEqual({ enabled: true, maxPerDay: 10 });
     const patched = await api<Settings>("PATCH", "/v1/settings", { roles: { chat: { provider: "anthropic", model: "claude-sonnet-5-5", effort: "low" } } });
     expect(patched.status).toBe(200);
     expect(patched.json.roles.chat).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "low" });
@@ -371,7 +371,8 @@ describe("workouts, reminders, brief, day close, export", () => {
     expect((await api("PATCH", "/v1/workouts/w_nope", { effort: 3 })).status).toBe(404);
   });
 
-  it("caps reminders at 3 a day and follows the settings", async () => {
+  it("caps reminders a day by the settings", async () => {
+    await api("PATCH", "/v1/settings", { reminders: { maxPerDay: 3 } });
     setNow("2026-12-14T12:00:00+01:00");
     const r = (at: string) => ["schedule_reminder", { at, kind: "meal", title: "Jídlo", body: "Čas na bílkoviny." }] as [string, Record<string, string>];
     let toolResults: string[] = [];
@@ -385,7 +386,7 @@ describe("workouts, reminders, brief, day close, export", () => {
     await api("POST", "/v1/inputs", textInput("Připomeň mi jídlo"));
     await drain();
     expect(toolResults).toHaveLength(4);
-    expect(toolResults.filter((t) => t.includes("víc nejde"))).toHaveLength(1);
+    expect(toolResults.filter((t) => t.includes("víc dovolené není"))).toHaveLength(1);
     const list = await api<Reminder[]>("GET", "/v1/reminders");
     expect(list.json.map((x) => x.at)).toEqual(["2026-12-14T13:00:00+01:00", "2026-12-14T14:00:00+01:00", "2026-12-14T15:00:00+01:00"]);
     await api("PATCH", "/v1/settings", { reminders: { maxPerDay: 1 } });

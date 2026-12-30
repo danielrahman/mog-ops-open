@@ -1,5 +1,5 @@
 // Read models: build the contract's response shapes from storage. Pure reads, no writes.
-import type { Brief, Meal, MealReport, Progress, Quest, Reminder, Timeline, TimelineEvent, Today, Training, Workout } from "../../spec/api";
+import type { Brief, Meal, MealReport, Progress, Quest, Timeline, TimelineEvent, Today, Training, Workout } from "../../spec/api";
 import { nutrientText } from "./nutrients";
 import { freeSugarLimits } from "../../spec/sugars";
 import type { PlanDay, Targets } from "../../spec/profile";
@@ -34,8 +34,9 @@ import {
   workoutsOfDay,
   type StoredWorkout,
 } from "./store";
-import { addDays, czechDate, dayKeyOf, daysBetween, hhmm, isoLocal, localToMs, WEEKDAY_LONG, WEEKDAY_TITLE, weekdayIndex } from "./time";
+import { addDays, czechDate, dayKeyOf, dayStartHour, daysBetween, hhmm, isoLocal, localToMs, WEEKDAY_LONG, WEEKDAY_TITLE, weekdayIndex } from "./time";
 import { mealPlan } from "./mealplan";
+import { dayStartsOf, rulesOf } from "./rules";
 import { targetsView } from "./targets";
 import { pantryForPlan } from "./pantry";
 import { czNum, plainDashes, round } from "./util";
@@ -98,6 +99,12 @@ export function mealReport(m: StoredMeal, day: MealTotals, targets: Targets): Me
 
 // ---------- day facts ----------
 
+/** Where Dnes puts a workout that is only planned. */
+function plannedAt(sql: SqlStorage, dayKey: string): number {
+  const [hh, mm] = rulesOf(sql).trainingTime.split(":").map(Number);
+  return localToMs(hh < dayStartHour(dayKey) ? addDays(dayKey, 1) : dayKey, hh, mm);
+}
+
 const macroTargets = ({ kcal, p, c, f, fiber }: Targets) => ({ kcal, p, c, f, fiber });
 
 export interface DayView {
@@ -135,7 +142,7 @@ export function dayView(sql: SqlStorage, dayKey: string): DayView {
     workoutTitle: workouts[0]?.title ?? null,
     plannedTitle: planned?.title ?? null,
   };
-  return { dayKey, meals, totals, workouts, closed, facts, quests: quests(facts, targets), planned, targets };
+  return { dayKey, meals, totals, workouts, closed, facts, quests: quests(facts, targets, rulesOf(sql)), planned, targets };
 }
 
 function sugarText(t: MealTotals): string {
@@ -184,7 +191,7 @@ export function briefsOfDay(sql: SqlStorage, dayKey: string): BriefRow[] {
   return sql.exec<BriefRow>("SELECT * FROM briefs WHERE day_key = ? ORDER BY at", dayKey).toArray();
 }
 
-export function timelineOf(v: DayView, briefs: BriefRow[]): Timeline {
+export function timelineOf(sql: SqlStorage, v: DayView, briefs: BriefRow[]): Timeline {
   const events: TimelineEvent[] = [];
   for (const m of v.meals) {
     events.push({ id: `e_${m.id}`, at: isoLocal(m.at), kind: "meal", label: m.title, kcal: mealTotals(m).kcal, ref: m.id });
@@ -194,7 +201,7 @@ export function timelineOf(v: DayView, briefs: BriefRow[]): Timeline {
   }
   for (const w of v.workouts) events.push({ id: `e_${w.id}`, at: isoLocal(w.at), kind: "gym", label: w.title, ref: w.id });
   if (v.planned) {
-    events.push({ id: "e_gym_plan", at: isoLocal(localToMs(v.dayKey, 16, 30)), kind: "planned", label: v.planned.title });
+    events.push({ id: "e_gym_plan", at: isoLocal(plannedAt(sql, v.dayKey)), kind: "planned", label: v.planned.title });
   }
   for (const b of briefs) {
     if (b.status === "accepted" && b.planned_at) events.push({ id: `e_${b.id}`, at: isoLocal(b.planned_at), kind: "planned", label: b.title });
@@ -230,12 +237,13 @@ export function buildToday(sql: SqlStorage, now: number, mascot: Today["mascot"]
   const briefs = briefsOfDay(sql, dayKey);
   const { range: kcalRange, ...macros } = v.totals;
   const streak = computeStreak({ activeDays: activeDays(sql), today: dayKey, todayClosed: v.closed }).streak;
+  const foodPlan = v.closed ? null : mealPlan(sql, dayKey, v.totals, v.targets, pantryForPlan(sql, now));
   let workout: Today["workout"] = null;
   if (v.workouts.length) {
     const w = v.workouts[v.workouts.length - 1];
     workout = { id: w.id, title: w.title, at: isoLocal(w.at), status: "done" };
   } else if (v.planned) {
-    workout = { id: `plan_${v.planned.letter}`, title: v.planned.title, at: isoLocal(localToMs(dayKey, 16, 30)), status: "planned" };
+    workout = { id: `plan_${v.planned.letter}`, title: v.planned.title, at: isoLocal(plannedAt(sql, dayKey)), status: "planned" };
   }
   return {
     dayKey,
@@ -245,9 +253,9 @@ export function buildToday(sql: SqlStorage, now: number, mascot: Today["mascot"]
     freeSugarLimits: freeSugarLimits(v.targets.kcal),
     totals: { ...macros, kcalRange },
     remaining: { kcal: v.targets.kcal - v.totals.kcal, p: v.targets.p - v.totals.p },
-    timeline: timelineOf(v, briefs),
+    timeline: timelineOf(sql, v, briefs),
     brief: activeBrief(briefs),
-    ...(!v.closed ? { foodPlan: mealPlan(sql, dayKey, v.totals, v.targets, pantryForPlan(sql, now)) } : {}),
+    ...(foodPlan?.meals.length ? { foodPlan } : {}),
     quests: v.quests,
     streak,
     rank: rank(totalXp(sql)),
@@ -355,6 +363,7 @@ export function buildTraining(sql: SqlStorage, now: number): Training {
   const current = letter ? planDay(profileOf(sql).plan, letter) : undefined;
   const week = current ? Math.floor(daysBetween(all[0].dayKey, latestStored.dayKey) / 7) + 1 : 1;
   return {
+    dayStarts: dayStartsOf(sql),
     ...(current ? { currentPlan: { title: current.title, exercises: planExercises(current, week, all.slice(0, -1)) } } : {}),
     next: nextWorkout(sql, now),
     latest: latestStored ? toWorkout(latestStored, all) : null,
@@ -399,6 +408,13 @@ export function weightPoints(sql: SqlStorage): { dayKey: string; kg: number }[] 
   const byDay = new Map<string, number>();
   for (const r of rows) byDay.set(r.day_key, r.kg);
   return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dayKey, kg]) => ({ dayKey, kg: round(kg, 1) }));
+}
+
+/** The waist by days, the last measure of a day counts. */
+function waistOf(sql: SqlStorage): NonNullable<Progress["waist"]> {
+  const byDay = new Map(sql.exec<{ day_key: string; cm: number }>("SELECT day_key, cm FROM waists ORDER BY at").toArray().map((r) => [r.day_key, r.cm]));
+  const points = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([dayKey, cm]) => ({ dayKey, cm }));
+  return { points, latest: points.at(-1)?.cm ?? null };
 }
 
 export function buildProgress(sql: SqlStorage, now: number, weeklySummary: string | null): Progress {
@@ -502,30 +518,10 @@ export function buildProgress(sql: SqlStorage, now: number, weeklySummary: strin
     targets: target,
     checkin,
     weight: { points, trend, latest: points.length ? points[points.length - 1].kg : null, change4w: trendChange(trend, 28) },
+    waist: waistOf(sql),
     looks: { photos: [], routines: [] },
     strength,
   };
-}
-
-// ---------- reminders ----------
-
-export function upcomingReminders(sql: SqlStorage, now: number, maxPerDay: number): Reminder[] {
-  const rows = sql
-    .exec<{ id: string; at: number; day_key: string; kind: Reminder["kind"]; title: string; body: string }>(
-      "SELECT id, at, day_key, kind, title, body FROM reminders WHERE at >= ? AND at <= ? ORDER BY at",
-      now,
-      now + 24 * 3_600_000,
-    )
-    .toArray();
-  const perDay = new Map<string, number>();
-  const out: Reminder[] = [];
-  for (const r of rows) {
-    const n = perDay.get(r.day_key) ?? 0;
-    if (n >= maxPerDay) continue;
-    perDay.set(r.day_key, n + 1);
-    out.push({ id: r.id, at: isoLocal(r.at), kind: r.kind, title: r.title, body: r.body });
-  }
-  return out;
 }
 
 // ---------- export ----------
@@ -540,7 +536,7 @@ export function exportMarkdown(sql: SqlStorage, dayKey: string, now: number): st
   lines.push(`# ${WEEKDAY_TITLE[weekdayIndex(dayKey)]} ${czechDate(dayKey)}`);
   lines.push("");
   const status = v.closed ? "**Uzavřeno.**" : dayKey === dayKeyOf(now) ? "**Rozepsáno.**" : "**Neuzavřeno.**";
-  lines.push(`${status} Export z MOG OPS, logický den od 9:00 do 8:59 (Praha). Jen pro čtení.`);
+  lines.push(`${status} Export z MOG OPS, logický den od ${dayStartHour(dayKey)}:00 (Praha). Jen pro čtení.`);
   lines.push("");
   lines.push("## Jídla");
   lines.push("");

@@ -3,8 +3,9 @@
 import type { Confidence, Driver, Macros, MealItem, NutrientTotals, SugarAmounts, SugarTotals, Quest, Range, RankState, Streak } from "../../spec/api";
 import { sumNutrients } from "./nutrients";
 import { mealSugars, sumSugars } from "../../spec/sugars";
-import type { Goal, Targets } from "../../spec/profile";
-import { MASCOT_LINES, MISSIONS, RANKS, STREAK, XP, rankState, type MascotMood } from "../../spec/game";
+import type { Targets } from "../../spec/profile";
+import type { Rules } from "../../spec/rules";
+import { MASCOT_LINES, MISSIONS, RANKS, STREAK, rankState, type MascotMood } from "../../spec/game";
 import { addDays, daysBetween, weekStart, WEEKDAY_SHORT } from "./time";
 import { czNum, plural, round } from "./util";
 
@@ -198,30 +199,24 @@ export interface DayFacts {
   plannedTitle: string | null; // today is a training day in the plan
 }
 
-export function quests(day: DayFacts, targets: Targets): Quest[] {
+export function quests(day: DayFacts, targets: Targets, rules: Rules): Quest[] {
   const [lo, hi] = targets.proteinRange;
-  const meals: Quest = {
-    id: "q_meals",
-    label: MISSIONS.meals.label,
-    xp: MISSIONS.meals.xp,
-    progress: round(Math.min(1, day.mealsCount / MISSIONS.meals.target), 2),
-    done: day.mealsCount >= MISSIONS.meals.target,
-  };
-  let second: Quest | null = null;
-  if (day.workoutTitle) {
-    second = { id: "q_training", label: MISSIONS.training.label(day.workoutTitle), xp: MISSIONS.training.xp, progress: 1, done: true };
-  } else if (day.plannedTitle) {
-    second = { id: "q_training", label: MISSIONS.training.label(day.plannedTitle), xp: MISSIONS.training.xp, progress: 0, done: false };
+  const out: Quest[] = [];
+  const goal = rules.mealsMission;
+  if (goal > 0) {
+    const label = goal === MISSIONS.meals.target ? MISSIONS.meals.label : `Zapiš ${goal} ${plural(goal, "jídlo", "jídla", "jídel")}`;
+    out.push({ id: "q_meals", label, xp: rules.xp.missionMeals, progress: round(Math.min(1, day.mealsCount / goal), 2), done: day.mealsCount >= goal });
   }
-  const proteinDone = day.protein >= lo;
-  const protein: Quest = {
-    id: "q_protein",
-    label: MISSIONS.protein.label(lo, hi),
-    xp: MISSIONS.protein.xp,
-    progress: proteinDone ? 1 : round(Math.min(1, day.protein / lo), 2),
-    done: proteinDone,
-  };
-  return second ? [meals, second, protein] : [meals, protein];
+  const workout = day.workoutTitle ?? day.plannedTitle;
+  if (rules.trainingMission && workout) {
+    const done = !!day.workoutTitle;
+    out.push({ id: "q_training", label: MISSIONS.training.label(workout), xp: rules.xp.missionTraining, progress: done ? 1 : 0, done });
+  }
+  if (rules.proteinMission) {
+    const done = day.protein >= lo;
+    out.push({ id: "q_protein", label: MISSIONS.protein.label(lo, hi), xp: rules.xp.missionProtein, progress: done ? 1 : round(Math.min(1, day.protein / lo), 2), done });
+  }
+  return out;
 }
 
 export function kcalInRange(kcal: number, mealsCount: number, target: number): boolean {
@@ -229,13 +224,13 @@ export function kcalInRange(kcal: number, mealsCount: number, target: number): b
 }
 
 /** XP added when a day is closed: finished missions, kcal in range, the close itself and the streak bonus. */
-export function closeXp(qs: Quest[], kcal: number, mealsCount: number, streakDays: number, kcalTarget: number): { label: string; xp: number }[] {
+export function closeXp(qs: Quest[], kcal: number, mealsCount: number, streakDays: number, kcalTarget: number, { xp }: Rules): { label: string; xp: number }[] {
   const items: { label: string; xp: number }[] = [];
   for (const q of qs) if (q.done) items.push({ label: q.label, xp: q.xp });
-  if (kcalInRange(kcal, mealsCount, kcalTarget)) items.push({ label: "Kalorie v cíli", xp: XP.kcalInRange });
-  items.push({ label: "Den uzavřen", xp: XP.dayClosed });
+  if (kcalInRange(kcal, mealsCount, kcalTarget)) items.push({ label: "Kalorie v cíli", xp: xp.kcalInRange });
+  items.push({ label: "Den uzavřen", xp: xp.dayClosed });
   if (streakDays > 0) {
-    items.push({ label: `Řada ${streakDays} ${plural(streakDays, "den", "dny", "dní")}`, xp: Math.min(streakDays, XP.streakBonusCap) });
+    items.push({ label: `Řada ${streakDays} ${plural(streakDays, "den", "dny", "dní")}`, xp: Math.min(streakDays, xp.streakBonusCap) });
   }
   return items;
 }

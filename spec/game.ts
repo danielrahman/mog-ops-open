@@ -74,8 +74,8 @@ export const STREAK = { freezeMax: 2, freezeEvery: 7 } as const;
 // ---------- Targets ----------
 // Starting point for a gentle 6–8 week cut. The protein quest still unlocks at 130 g.
 export const TARGETS = { kcal: 2300, p: 150, c: 260, f: 73, fiber: 30, proteinRange: [130, 150] } as const;
-export const DAY_START_HOUR = 9; // logical day: 9:00 to 8:59 next day, Europe/Prague
-export const MAX_REMINDERS_PER_DAY = 3;
+export const DAY_START_HOUR = 0; // a day starts at midnight, Europe/Prague; the person can move it (rules.ts)
+export const MAX_REMINDERS_PER_DAY = 10;
 
 // ---------- Coach ----------
 // The coach has no character: a plain, short, friendly voice, always on the person's side.

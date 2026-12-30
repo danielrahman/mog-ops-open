@@ -490,6 +490,11 @@ shape ProgressView
   weightChange: string
   dots: WeightDot[]
   trend: string
+  // Older servers know no waist: its row stays hidden.
+  hasWaist: bool
+  waistLatest: string
+  waistChange: string
+  waistSpark: string
   endX: number
   endY: number
   grid: GridLine[]
