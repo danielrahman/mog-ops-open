@@ -1,0 +1,31 @@
+#!/bin/sh
+# Runs an Exact command for the app: ./exact-local test web, ./exact-local agent web, ./exact-local dev --ios ...
+# The first run downloads Expo Exact at the commit the app was built with into .tools/exact.
+# Bun and Rust come from .tools when they are there, else from your system.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+commit=7702c0266a1dadba45006211e36b505b6d0f128a
+export EXACT="${EXACT:-$root/.tools/exact}"
+if [ ! -e "$EXACT/scripts/app-cli.mjs" ]; then
+  echo "Stahuji Expo Exact ($commit) do $EXACT" >&2
+  mkdir -p "$EXACT"
+  git -C "$EXACT" init -q
+  git -C "$EXACT" fetch -q --depth 1 https://github.com/expo/exact.git "$commit"
+  git -C "$EXACT" checkout -q --detach FETCH_HEAD
+fi
+local_bun="$root/.tools/bun/node_modules/@oven/bun-darwin-aarch64/bin/bun"
+if [ -x "$local_bun" ]; then BUN=$local_bun; else BUN=$(command -v bun) || { echo "Chybí Bun: https://bun.sh" >&2; exit 1; }; fi
+export BUN
+if [ -d "$root/.tools/cargo" ]; then
+  export RUSTUP_HOME="$root/.tools/rustup" CARGO_HOME="$root/.tools/cargo"
+  PATH="$CARGO_HOME/bin:$PATH"
+fi
+PATH="$(dirname "$BUN"):$PATH"
+export PATH
+export EXACT_FEEDBACK=0 DO_NOT_TRACK=1
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+cd "$root/app"
+if [ "${1-}" = setup ]; then
+  exec "$BUN" "$EXACT/scripts/exact.mjs" "$@"
+fi
+exec "$BUN" exact.mjs "$@"

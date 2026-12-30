@@ -1,0 +1,232 @@
+// Kouč: the thread with the coach: voice and photo messages, the coach's replies as they stream,
+// reports with one-tap fixes. Where the thread stands and what moves it is chat/thread.contract.
+// The composer under it is the same one Dnes, Fitko and Progres have (chat/composer.contract).
+use Bubble, Turn, ReportView, ChipView, MediaFile, pathOf, badgeBg, badgeInk from "./shapes.contract"
+use CoachAvatar, Tag, ExpandIcon, ExerciseIcon from "./parts.contract"
+use ChatThread, ChatTurn from "./chat/thread.contract"
+use ChatQuestion, ChatReply, ChatWorking, ChatNotice from "./chat/bubbles.contract"
+
+component KoucScreen
+  props
+    face: string
+    portraits: MediaFile[]
+    turns: Turn[]
+    sentKey: string
+    media: MediaFile[]
+    voicePath: string
+    playingId: string
+    model: string
+    connection: string
+    working: string
+    fixMeal: string
+    cancelFix: action
+    chip: action
+    play: action
+    openMeal: action
+    retry: action
+    drop: action
+    openModel: action
+    reconnect: action
+  derive last = match turns.at(-1) { case some(t) => t.key, case none => "" }
+  view
+    header display="flex" align-items="center" gap=8 padding="8px 16px"
+      text "Kouč" role="heading" aria-level=2 flex=1
+      button press=openModel aria-label=`Nastavení kouče, ${model}` testId="model-chip" color="ink"
+        image "symbol:settings"
+    ChatThread(id="transcript", last=last, count=turns.length, sent=sentKey, jumpLabel="Na konec konverzace")
+      for t in turns key=t.key
+        ChatTurn(turn=t.key)
+          for b in t.bubbles key=(b.side == "me" ? b.requestId : b.id)
+            column padding="4px 12px"
+              BubbleView(face=face, portraits=portraits, b=b, media=media, playing=(playingId != "" and playingId == b.mediaId),
+                chip=chip, play=play, openMeal=openMeal, retry=retry, drop=drop)
+          if t.key == last
+            ChatWorking(label=working)
+    if connection == "offline" or connection == "auth" or connection == "poll"
+      row gap=8 margin="4px 12px" padding="8px 12px" border-radius=12 background-color="info.bg" align-items="center"
+        flex-wrap="wrap" testId="kouc-connection"
+        text (connection == "auth" ? "Server odmítl token. Zkontroluj spojení v Mozku." : connection == "poll" ? "Živé spojení nejde, zprávy načítám po chvílích." : "Bez spojení. Co pošleš, počká ve frontě.")
+          color="info.ink" font="-exact-footnote" flex="1 1 12rem" min-width=0
+        if connection != "auth"
+          button press=reconnect buttonStyle="borderless" testId="kouc-reconnect"
+            text "Připojit"
+
+    // Correction mode stays at the composer even when the message is far above the fold.
+    if fixMeal != ""
+      row padding="2px 16px" gap=8 align-items="center" background-color="coach.bg" testId="fix-banner"
+        column flex=1 min-width=0 gap=2
+          text "Opravuješ jídlo" color="coach.ink" font="-exact-subheadline" font-weight=600
+          text "Napiš nebo nadiktuj, co bylo jinak." color="coach.ink" font="-exact-footnote"
+        button press=cancelFix buttonStyle="borderless" min-height=44 testId="cancel-fix"
+          text "Zrušit"
+
+// One message of the thread.
+component BubbleView
+  props
+    face: string
+    portraits: MediaFile[]
+    b: Bubble
+    media: MediaFile[]
+    playing: bool
+    chip: action
+    play: action
+    openMeal: action
+    retry: action
+    drop: action
+  view
+    if b.side == "me"
+      column align-items="flex-end" gap=4 testId=`bubble-${b.id}`
+        if b.kind == "voice"
+          column max-width="82%" gap=8 padding="10px 12px" border-radius=18 background-color="chat.me"
+            row gap=10 align-items="center"
+              button press=play(b.mediaId) disabled=(b.mediaId == "")
+                aria-label=(playing ? "Zastavit hlasovku" : "Přehrát hlasovku") testId=`play-${b.id}`
+                row width=30 height=30 border-radius=15 background-color="chat.me.ink" align-items="center" justify-content="center"
+                  image (playing ? "symbol:pause-fill" : "symbol:play-fill") color="chat.me" font-size=15
+              svg width=120 height=24 viewBox="0 0 120 24" aria-hidden=true flex-shrink=1
+                for h, i in b.wave key=`w${i}`
+                  rect x=(i * 5) y=(12 - h * 10) width=2.6 height=(max(2, h * 20)) rx=1.3 fill="bubble.me.soft"
+              text b.duration color="chat.me.ink" font="-exact-footnote" font-variant-numeric="tabular-nums"
+            if b.text != ""
+              text `„${b.text}“` color="chat.me.ink" white-space="pre-wrap" overflow-wrap="break-word" testId=`transcript-${b.id}`
+        else if b.kind == "photo"
+          column max-width="72%" gap=6 align-items="flex-end"
+            row width=220 max-width="100%" gap=4 flex-wrap="wrap" testId=`photos-${b.id}`
+              for p, i in b.photos key=p.id
+                PhotoTile(src=(p.path != "" ? p.path : pathOf(media, p.id)), single=(b.photos.length == 1), index=i, id=b.id)
+            if b.text != ""
+              text b.text padding="8px 12px" border-radius=18 background-color="chat.me" color="chat.me.ink"
+                white-space="pre-wrap" overflow-wrap="break-word"
+            if b.duration != "" or b.transcript != ""
+              column gap=4 padding="8px 12px" border-radius=18 background-color="chat.me" testId=`photo-voice-${b.id}`
+                row gap=6 align-items="center"
+                  if b.mediaId != ""
+                    button press=play(b.mediaId) aria-label=(playing ? "Zastavit hlasovku" : "Přehrát hlasovku") testId=`play-${b.id}`
+                      row width=30 height=30 border-radius=15 background-color="chat.me.ink" align-items="center" justify-content="center"
+                        image (playing ? "symbol:pause-fill" : "symbol:play-fill") color="chat.me" font-size=15
+                  else
+                    image "symbol:waveform" color="chat.me.ink" font-size="1rem"
+                  text (b.duration != "" ? `Hlasovka ${b.duration}` : "Hlasovka") color="chat.me.ink" font="-exact-footnote"
+                    font-variant-numeric="tabular-nums"
+                if b.transcript != ""
+                  text `„${b.transcript}“` color="chat.me.ink" white-space="pre-wrap" overflow-wrap="break-word"
+                    testId=`photo-transcript-${b.id}`
+        else
+          ChatQuestion(text=b.text, id=`text-${b.id}`)
+        ChatNotice(id=b.id, label=b.statusLabel, error=b.error, canRetry=b.retry, retryLabel="Zkusit znovu", dropLabel="Zahodit",
+          retry=retry(b.requestId), drop=drop(b.requestId))
+    else if b.side == "coach"
+      row gap=8 align-items="flex-start" max-width="88%" testId=`bubble-${b.id}`
+        CoachAvatar(size=32, photo=face)
+        // The coach is told to write plain text, so its marks are read as they are.
+        ChatReply(text=(b.streaming and b.text == "" ? "..." : b.text), markdown=false, id=`coach-${b.id}`)
+          if b.model != ""
+            text b.model font="-exact-caption2" color="ink.soft"
+    else if b.side == "report"
+      for r in b.reports key=b.id
+        ReportCard(portraits=portraits, r=r, id=b.id, chip=chip, openMeal=openMeal)
+    else
+      row justify-content="center" testId=`bubble-${b.id}`
+        text b.text font="-exact-caption1" color="ink.soft" padding="3px 10px" border-radius=10 background-color="well"
+
+component PhotoTile
+  props
+    src: string
+    single: bool
+    index: number
+    id: string
+  view
+    column width=(single ? "100%" : "49%") height=(single ? 165 : 108) border-radius=14 background-color="well"
+      align-items="center" justify-content="center"
+      if src != ""
+        image src width="100%" height="100%" object-fit="cover" border-radius=14 alt=`Fotka ${index + 1}`
+          testId=(index == 0 ? `photo-${id}` : `photo-${id}-${index}`)
+      else
+        image "symbol:photo" color="ink.soft"
+
+// A report: what the coach logged, with its uncertainty and one-tap corrections.
+component ReportCard
+  props
+    portraits: MediaFile[]
+    r: ReportView
+    id: string
+    chip: action
+    openMeal: action
+  inject
+    chatHold: action
+  state expanded = false
+  derive edits = r.chips.filter(c => c.route.startsWith("/kouc?opravit="))
+  derive choices = r.chips.filter(c => not c.route.startsWith("/kouc?opravit="))
+  action toggleItems
+    chatHold()
+    expanded = not expanded
+  view
+    if r.kind == "meal"
+      column background-color="card" border-radius=16 padding="3px 14px 5px" border="1px solid hairline" testId=`report-${id}`
+        row align-items="flex-start" gap=2
+          button appearance="none" press=openMeal(r.mealId) min-height=44 flex=1 min-width=0 text-align="left"
+            display="flex" justify-content="flex-start" align-items="center" testId=`open-meal-${id}` aria-label=`Detail jídla, ${r.title}, ${r.totals} ${r.macros} ${r.body}`
+            row align-items="center" gap=6 padding="7px 0" min-width=0
+              text r.title font="-exact-body" font-weight=600 color="ink" min-width=0 flex-shrink=1 overflow-wrap="break-word" testId=`logged-${id}`
+          for c in edits key=c.id
+            button appearance="none" press=chip(c) width=44 height=44 flex-shrink=0 display="flex" align-items="center" justify-content="center"
+              aria-label="Opravit jídlo" testId=`chip-${c.id}`
+              image "symbol:pencil" font-size=15 color="ink.soft"
+          if r.items.length > 0
+            button appearance="none" press=toggleItems aria-expanded=expanded width=44 height=44 flex-shrink=0
+              display="flex" align-items="center" justify-content="center" testId=`breakdown-${id}`
+              aria-label=(expanded ? "Skrýt rozpis" : "Rozpis po položkách")
+              ExpandIcon(expanded=expanded)
+        if r.stats.length > 0
+          row gap=6 flex-wrap="wrap" align-items="baseline" justify-content="space-between" padding="0 0 9px" testId=`macros-${id}`
+            for n in r.stats key=n.label
+              column gap=2
+                text n.value font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" color="ink"
+                text n.label font="-exact-caption1" color="ink.soft"
+        if expanded or r.items.length == 0
+          column gap=8 padding="9px 0" border-top="1px solid hairline"
+            for it in r.items key=it.id
+              column gap=2
+                row gap=6 align-items="baseline" flex-wrap="wrap"
+                  text it.name font="-exact-subheadline" font-weight=500 color="ink" flex="1 1 8rem" min-width=0 overflow-wrap="break-word"
+                  if it.tag == "leftover"
+                    text "Na později" font="-exact-footnote" color="info.ink"
+                  else if it.amount != ""
+                    text it.amount font="-exact-footnote" color="ink" font-weight=600 font-variant-numeric="tabular-nums"
+                if it.nutrients != ""
+                  text it.nutrients font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums" testId=`${id}-nutrition-${it.id}`
+            if r.adjustment != ""
+              text r.adjustment font="-exact-footnote" color="ink" testId=`${id}-adjustment`
+            if r.body != ""
+              text r.body font="-exact-caption1" color="ink.soft"
+        else if r.portionLabel != ""
+          text r.portionLabel font="-exact-footnote" color="ink.soft" padding-bottom=8
+        if choices.length > 0
+          row gap=6 align-items="center" flex-wrap="wrap" border-top="1px solid hairline"
+            for c in choices key=c.id
+              button appearance="none" press=chip(c) min-height=44 min-width=44 max-width="100%" display="flex" align-items="center" justify-content="center"
+                aria-label=c.label testId=`chip-${c.id}`
+                text c.label font="-exact-footnote" font-weight=500 color=(c.label.startsWith("✓") ? "done.ink" : "ink")
+                  background-color=(c.label.startsWith("✓") ? "done.bg" : "card.inset") border-radius=9 padding="6px 10px" overflow-wrap="break-word"
+    else
+      column background-color="card" border-radius=14 padding=14 gap=8 border="1px solid hairline" testId=`report-${id}`
+        text r.title font="-exact-headline"
+        for l in r.lifts key=l.name
+          row gap=9 align-items="center" flex-wrap="wrap"
+            ExerciseIcon(photo=pathOf(portraits, l.photoKey), fallback=l.preview, size=36)
+            column flex="1 1 9rem" min-width=0 gap=2
+              text l.name
+              text l.sets font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+            if l.badge != ""
+              Tag(label=l.badge, bg=badgeBg(l.badgeKind), ink=badgeInk(l.badgeKind))
+        if r.body != ""
+          text r.body color="ink"
+        if r.totals != ""
+          text r.totals font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums"
+        if r.chips.length > 0
+          row gap=8 flex-wrap="wrap" align-items="center" margin-bottom=-10 border-top="1px solid hairline"
+            for c in r.chips key=c.id
+              button appearance="none" press=chip(c) min-height=44 testId=`chip-${c.id}`
+                row align-items="center" gap=5
+                  text c.label font="-exact-footnote" font-weight=500 color="ink.soft"
+                  image "symbol:forward-chevron" color="ink.soft" font-size=11

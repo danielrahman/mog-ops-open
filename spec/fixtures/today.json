@@ -1,0 +1,194 @@
+{
+ "dayKey": "2026-12-14",
+ "now": "2026-12-14T21:04:00+01:00",
+ "closed": false,
+ "targets": {
+  "kcal": 2500,
+  "p": 140,
+  "c": 305,
+  "f": 80,
+  "fiber": 25
+ },
+ "totals": {
+  "kcal": 1220,
+  "p": 74,
+  "c": 131,
+  "f": 41,
+  "fiber": 11,
+  "kcalRange": {
+   "low": 1080,
+   "high": 1390
+  }
+ },
+ "remaining": {
+  "kcal": 1280,
+  "p": 66
+ },
+ "timeline": {
+  "start": "2026-12-14T13:00:00+01:00",
+  "end": "2026-12-15T06:00:00+01:00",
+  "events": [
+   {
+    "id": "e_wake",
+    "at": "2026-12-14T13:50:00+01:00",
+    "kind": "wake",
+    "label": "Vzhůru 13:50"
+   },
+   {
+    "id": "e_m1",
+    "at": "2026-12-14T14:30:00+01:00",
+    "kind": "meal",
+    "label": "Tvaroh s ovocem",
+    "kcal": 420,
+    "ref": "m_1"
+   },
+   {
+    "id": "e_gym",
+    "at": "2026-12-14T16:40:00+01:00",
+    "kind": "gym",
+    "label": "Trénink B",
+    "ref": "w_1"
+   },
+   {
+    "id": "e_m2",
+    "at": "2026-12-14T18:10:00+01:00",
+    "kind": "meal",
+    "label": "Kuřecí bowl",
+    "kcal": 800,
+    "ref": "m_2"
+   },
+   {
+    "id": "e_plan",
+    "at": "2026-12-15T01:30:00+01:00",
+    "kind": "planned",
+    "label": "Špagety na noc"
+   },
+   {
+    "id": "e_sleep",
+    "at": "2026-12-15T05:30:00+01:00",
+    "kind": "sleep",
+    "label": "Spánek ~5:30"
+   }
+  ]
+ },
+ "brief": {
+  "id": "b_1",
+  "title": "Kotleta bez přílohy a velký Birell",
+  "body": "Špagety si nech zabalit na 1:30.",
+  "actions": [
+   {
+    "id": "accept",
+    "label": "Beru"
+   },
+   {
+    "id": "another",
+    "label": "Chci jiný návrh"
+   }
+  ]
+ },
+ "quests": [
+  {
+   "id": "q_meals",
+   "label": "Zapiš 2 jídla",
+   "xp": 20,
+   "progress": 1,
+   "done": true
+  },
+  {
+   "id": "q_training",
+   "label": "Trénink B",
+   "xp": 50,
+   "progress": 1,
+   "done": true
+  },
+  {
+   "id": "q_protein",
+   "label": "Bílkoviny 130-150 g",
+   "xp": 30,
+   "progress": 0.53,
+   "done": false
+  }
+ ],
+ "streak": {
+  "days": 23,
+  "freezesLeft": 1,
+  "todayCounts": true,
+  "week": [
+   {
+    "dayKey": "2026-12-14",
+    "label": "Po",
+    "state": "today"
+   },
+   {
+    "dayKey": "2026-12-15",
+    "label": "Út",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-16",
+    "label": "St",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-17",
+    "label": "Čt",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-18",
+    "label": "Pá",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-19",
+    "label": "So",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-20",
+    "label": "Ne",
+    "state": "future"
+   }
+  ]
+ },
+ "rank": {
+  "id": "level5",
+  "name": "Úroveň 5",
+  "xp": 2604,
+  "floorXp": 1800,
+  "next": {
+   "id": "level6",
+   "name": "Úroveň 6",
+   "xp": 2700
+  },
+  "progress": 0.893
+ },
+ "mascot": {
+  "mood": "stern",
+  "text": "Bílkovinám ještě kus chybí. Kotleta by to vyřešila."
+ },
+ "meals": [
+  {
+   "id": "m_1",
+   "at": "2026-12-14T14:30:00+01:00",
+   "title": "Tvaroh s ovocem",
+   "kcal": 420,
+   "p": 38,
+   "confidence": "high"
+  },
+  {
+   "id": "m_2",
+   "at": "2026-12-14T18:10:00+01:00",
+   "title": "Kuřecí bowl",
+   "kcal": 800,
+   "p": 36,
+   "confidence": "mid"
+  }
+ ],
+ "workout": {
+  "id": "w_1",
+  "title": "Trénink B",
+  "at": "2026-12-14T16:40:00+01:00",
+  "status": "done"
+ }
+}

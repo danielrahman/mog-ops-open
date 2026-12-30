@@ -1,0 +1,104 @@
+// The thread's rules (chat/thread.contract), against the mock: "Dlouze" is answered by 24
+// sentences, "Krátce" by one, "Odmítni" is refused. The view is the app's own; only layout is read.
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "a long answer is written under its question, which stays at the top"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  type "field-kouc" "Dlouze napiš plán"
+  tap "send-kouc"
+  clock data
+  clock settle
+  expect text "field-kouc" == ""
+  expect layout "text-u_200" top <= layout "transcript" top + 16
+  expect layout "text-u_200" top >= layout "transcript" top
+  clock until state live.turnStatus == "done" within 20000
+  clock data
+  clock settle
+  expect layout "text-u_200" top <= layout "transcript" top + 16
+  expect layout "text-u_200" top >= layout "transcript" top
+  expect layout "coach-c_201" top <= layout "transcript" top + 90
+  expect layout "coach-c_201" height >= 900
+  expect tree missing "turn-status"
+  expect tree has "transcript-jump"
+  tap "transcript-jump"
+  clock settle
+  clock settle
+  expect tree missing "transcript-jump"
+  expect layout "coach-c_201" top <= -200
+
+test "a short answer leaves the turn where it stands and needs no button"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  type "field-kouc" "Krátce poraď"
+  tap "send-kouc"
+  clock data
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  clock settle
+  expect text "coach-c_201" == "Dneska stačí jedno jídlo."
+  expect layout "text-u_200" top <= layout "transcript" top + 16
+  expect layout "text-u_200" top >= layout "transcript" top
+  expect tree missing "transcript-jump"
+  tap "tab-fitko"
+  clock data
+  tap "tab-kouc"
+  clock settle
+  expect layout "text-u_200" top <= layout "transcript" top + 16
+  expect layout "text-u_200" top >= layout "transcript" top
+
+test "a message sent from another tab stands at the top of the thread"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  type "field-dnes" "Krátce poraď"
+  tap "send-dnes"
+  clock data
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  clock settle
+  expect layout "text-u_200" top <= layout "transcript" top + 16
+  expect layout "text-u_200" top >= layout "transcript" top
+
+test "a refused message stays in the thread with a reason and leaves on request"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  type "field-kouc" "Odmítni tohle"
+  tap "send-kouc"
+  clock data
+  clock +1000
+  clock data
+  clock settle
+  // Its id is made on the phone, so the message is found by what stands on its buttons.
+  expect text "kouc-pending" == "1"
+  tap "Zahodit"
+  clock data
+  clock settle
+  expect tree missing "kouc-pending"
+  expect tree has "coach-c_1"
+
+test "an unsent draft survives a relaunch"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  type "field-dnes" "Rozepsaný oběd"
+  reload
+  clock data
+  expect text "field-dnes" == "Rozepsaný oběd"

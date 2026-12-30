@@ -1,0 +1,133 @@
+// The field a message is written in: a capsule with the camera, the photo library, the field and
+// the microphone. Focused, or holding text, a photo or a failed transcription, the field takes the
+// first line and the buttons sit under it. The field stays one node in every state (order moves
+// it), so the focus and the keyboard survive the change. The mic records; the square stops, and
+// the recording comes back as text in the field, to edit before it goes out. The app owns the
+// draft, the photos and the recorder; this file only draws them.
+component ChatComposer
+  props
+    id: string
+    active: bool
+    draft: string
+    placeholder: string
+    captionPlaceholder: string
+    label: string
+    // Paths of the photos to send, and how many fit.
+    photos: string[]
+    photoLimit: number
+    camera: bool
+    microphone: bool
+    // Nothing can be edited or sent (the message is being stored); `sendable` alone stops the send button.
+    locked: bool
+    sendable: bool
+    // A recording that was not transcribed can go out as it is.
+    voiceMessages: bool
+    hint: string
+    taking: bool
+    recording: bool
+    transcribing: bool
+    voiceError: string
+    elapsed: string
+    trackId: string
+    edit: action
+    send: action
+    unstage: action
+    photo: action
+    library: action
+    mic: action
+    stop: action
+    drop: action
+    retry: action
+    sendVoice: action
+    forget: action
+  state focused = false
+  action onFocus
+    focused = true
+  action onBlur
+    focused = false
+  derive canSend = (draft.trim() != "" or photos.length > 0) and not transcribing and not locked
+  derive open = focused or draft != "" or photos.length > 0 or transcribing or voiceError != ""
+  view
+    column flex-shrink=0 gap=6 padding="4px 12px 8px" testId=`composer-${id}`
+      if hint != "" and not taking
+        text hint align-self="center" font="-exact-footnote" color="chat.ink" background-color="chat.reply" border-radius=12
+          padding="4px 10px" border="1px solid chat.line" role="status" testId=`hint-${id}`
+      if taking
+        row align-items="center" gap=4 padding=4 background-color="chat.reply" border-radius=27 border="1px solid chat.line"
+          testId=`take-${id}`
+          button press=drop width=44 height=44 border-radius=22 display="flex" align-items="center" justify-content="center"
+            flex-shrink=0 font-size="min(-exact-body, 20px)" color="chat.ink" aria-label="Zrušit nahrávání" testId=`take-cancel-${id}`
+            image "symbol:close" color="chat.ink"
+          if active and recording
+            audio-waveform track=trackId flex=1 min-width=0 height=28 aria-hidden=true
+            text elapsed font="-exact-subheadline" font-variant-numeric="tabular-nums" color="chat.ink" flex-shrink=0
+              testId=`take-elapsed-${id}`
+          else
+            text "Zapínám mikrofon" flex=1 min-width=0 font="-exact-footnote" color="chat.ink" role="status"
+          button press=stop disabled=(not recording) width=44 height=44 border-radius=22 display="flex" align-items="center"
+            justify-content="center" flex-shrink=0 aria-label="Přepsat do pole" testId=`take-stop-${id}`
+            row width=36 height=36 border-radius=18 background-color="chat.action" align-items="center" justify-content="center"
+              font-size="min(-exact-body, 16px)"
+              image "symbol:stop-fill" color="chat.on.action"
+      else
+        row flex-wrap="wrap" align-items="center" gap=2 padding=(open ? "6px 4px 4px" : "4px")
+          background-color="chat.reply" border-radius=(open ? 22 : 27) border="1px solid chat.line" testId=`box-${id}`
+          // One editor in every state. The insets belong to its parent, so the editor itself fills the 44 pt touch area.
+          row order=(open ? -1 : 3) flex=(open ? "1 1 100%" : "1 1 0") min-width=0 padding=(open ? "0 10px" : "0 4px")
+            textarea id=`field-${id}` value=draft disabled=locked input=edit focus=onFocus blur=onBlur rows=1 field-sizing="content"
+              placeholder=(photos.length > 0 ? captionPlaceholder : placeholder) aria-label=label
+              flex=1 min-width=0 min-height=44 max-height="8.75rem" padding=0 appearance="none" border="none" outline="none"
+              background-color="transparent" font="-exact-body" line-height=(open ? "1.3em" : "max(44px, 1.3rem)") color="chat.ink"
+              testId=`field-${id}`
+          if camera
+            button press=photo disabled=(locked or photos.length >= photoLimit) order=1 width=44 height=44 border-radius=22 display="flex" align-items="center"
+              justify-content="center" flex-shrink=0 font-size="min(-exact-body, 20px)" color="chat.ink" aria-label="Vyfotit"
+              testId=`photo-${id}`
+              image "symbol:camera" color="chat.ink"
+          button press=library disabled=(locked or photos.length >= photoLimit) order=2 width=44 height=44 border-radius=22 display="flex" align-items="center"
+            justify-content="center" flex-shrink=0 font-size="min(-exact-body, 20px)" color="chat.ink" aria-label="Vybrat fotky"
+            testId=`library-${id}`
+            image "symbol:photo" color="chat.ink"
+          row order=4 flex=1 display=(open ? "flex" : "none") aria-hidden=true
+          if voiceError != ""
+            row order=5 display="none" aria-hidden=true
+          else if transcribing
+            row order=5 gap=6 align-items="center" padding="0 8px" min-height=44 flex-shrink=0 testId=`transcribing-${id}`
+              progress aria-label="Přepisuju" width=16 height=16
+              text "Přepisuju" font="-exact-footnote" color="chat.ink"
+          else if microphone
+            button press=mic disabled=locked order=5 width=44 height=44 border-radius=22 display="flex" align-items="center"
+              justify-content="center" flex-shrink=0 font-size="min(-exact-body, 20px)" color="chat.ink" aria-label="Diktovat"
+              testId=`mic-${id}`
+              image "symbol:microphone" color="chat.ink"
+          if canSend
+            button press=send disabled=(not sendable) order=6 width=44 height=44 border-radius=22 display="flex"
+              align-items="center" justify-content="center" flex-shrink=0 aria-label="Odeslat" testId=`send-${id}`
+              row width=36 height=36 border-radius=18 background-color="chat.action" align-items="center" justify-content="center"
+                font-size="min(-exact-body, 18px)"
+                image "symbol:send" color="chat.on.action"
+          if photos.length > 0
+            row order=-3 flex-basis="100%" gap=8 padding="4px 6px" testId=`staged-${id}`
+              for p, i in photos key=p
+                column position="relative" width=56 height=56
+                  image p width=56 height=56 object-fit="cover" border-radius=12 alt=`Fotka ${i + 1} k odeslání`
+                  button press=unstage(p) disabled=locked position="absolute" top=-8 right=-8 width=44 height=44
+                    display="flex" align-items="flex-end" justify-content="flex-start"
+                    font-size="min(-exact-body, 12px)" aria-label=`Odebrat fotku ${i + 1}` testId=`unstage-${id}-${i}`
+                    row width=24 height=24 border-radius=12 background-color="chat.action" align-items="center" justify-content="center"
+                      image "symbol:close" color="chat.on.action"
+          if voiceError != ""
+            column order=0 flex-basis="100%" gap=8 padding="2px 4px 6px 10px" testId=`voice-error-${id}`
+              row gap=4 align-items="center"
+                text voiceError font="-exact-footnote" color="chat.danger" flex=1 min-width=0 role="alert"
+                  testId=`voice-error-text-${id}`
+                button press=forget disabled=locked width=44 height=44 border-radius=22 display="flex" align-items="center"
+                  justify-content="center" flex-shrink=0 font-size="min(-exact-body, 16px)" color="chat.ink"
+                  aria-label="Zahodit nahrávku" testId=`voice-forget-${id}`
+                  image "symbol:close" color="chat.ink"
+              row gap=8 flex-wrap="wrap"
+                button press=retry disabled=locked buttonStyle="bordered" testId=`voice-retry-${id}`
+                  text "Zkusit znovu"
+                if voiceMessages
+                  button press=sendVoice disabled=locked buttonStyle="bordered" testId=`voice-send-${id}`
+                    text "Poslat jako hlasovku"

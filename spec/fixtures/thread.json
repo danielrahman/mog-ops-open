@@ -1,0 +1,132 @@
+{
+ "hasMore": false,
+ "entries": [
+  {
+   "seq": 101,
+   "id": "u_1",
+   "at": "2026-12-14T21:40:00+01:00",
+   "type": "user",
+   "requestId": "r_1",
+   "kind": "voice",
+   "durationMs": 12000,
+   "mediaIds": [
+    "m_aud1"
+   ],
+   "transcript": "Kotleta bez přílohy a velkej Birell. Špagety mám s sebou na potom.",
+   "status": "done"
+  },
+  {
+   "seq": 102,
+   "id": "u_2",
+   "at": "2026-12-14T21:41:00+01:00",
+   "type": "user",
+   "requestId": "r_2",
+   "kind": "photo",
+   "mediaIds": [
+    "m_img1"
+   ],
+   "status": "done"
+  },
+  {
+   "seq": 103,
+   "id": "rep_1",
+   "at": "2026-12-14T21:41:00+01:00",
+   "type": "report",
+   "replyTo": "u_2",
+   "report": {
+    "kind": "meal",
+    "mealId": "m_3",
+    "title": "Jídlo",
+    "confidence": "mid",
+    "items": [
+     {
+      "id": "i_1",
+      "name": "Kotleta z přeštíka (bez přílohy)",
+      "kcal": 500,
+      "range": {
+       "low": 380,
+       "high": 590
+      },
+      "p": 42,
+      "c": 2,
+      "f": 36,
+      "portion": "celá porce"
+     },
+     {
+      "id": "i_2",
+      "name": "Birell světlý 0,5 l",
+      "kcal": 105,
+      "range": {
+       "low": 105,
+       "high": 105
+      },
+      "p": 0,
+      "c": 25,
+      "f": 0,
+      "portion": "0,5 l",
+      "dbId": "PN68",
+      "tag": "drink"
+     },
+     {
+      "id": "i_3",
+      "name": "Špagety s kuřetem",
+      "kcal": 0,
+      "range": {
+       "low": 0,
+       "high": 0
+      },
+      "p": 0,
+      "c": 0,
+      "f": 0,
+      "portion": "na noc",
+      "dbId": "PN19",
+      "tag": "leftover"
+     }
+    ],
+    "dayTotals": {
+     "kcal": 1825,
+     "kcalTarget": 2500,
+     "p": 118,
+     "pTarget": 140
+    },
+    "chips": [
+     {
+      "id": "c_1",
+      "label": "Byl to malý Birell",
+      "action": {
+       "type": "patchMeal",
+       "mealId": "m_3",
+       "patch": {
+        "driverChoices": [
+         {
+          "driverId": "d_birell",
+          "optionId": "o_03"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "id": "c_2",
+      "label": "Opravím hlasem",
+      "action": {
+       "type": "open",
+       "route": "/kouc?opravit=m_3"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "seq": 104,
+   "id": "c_1",
+   "at": "2026-12-14T21:41:00+01:00",
+   "type": "coach",
+   "replyTo": "u_2",
+   "model": "claude-sonnet-5-5",
+   "streaming": false,
+   "text": "Zapsáno. Do cíle ti chybí 22 g bílkovin, špagety v 1:30 je dorovnají."
+  }
+ ],
+ "last": 104
+}

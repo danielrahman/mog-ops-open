@@ -1,0 +1,38 @@
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "Fitko opens and closes exercise technique in the log, plan and history"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  expect tree missing "guide-lift-Lat Pulldown"
+  tap "preview-lift-Lat Pulldown"
+  expect tree has "guide-lift-Lat Pulldown"
+  tap "technique-lift-Lat Pulldown"
+  expect tree missing "guide-lift-Lat Pulldown"
+  tap "fitko-plan"
+  tap "technique-plan-Lat Pulldown"
+  expect tree has "guide-plan-Lat Pulldown"
+  tap "history-w_0"
+  clock data
+  clock settle
+  tap "technique-workout-lift-Bench Press"
+  expect tree has "guide-workout-lift-Bench Press"
+
+test "Fitko offers a personal demonstration before a workout"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  tap "exercise-library"
+  tap "preview-gallery-bench press"
+  expect tree has "guide-gallery-bench press"
+  tap "technique-gallery-bench press"
+  expect tree missing "guide-gallery-bench press"

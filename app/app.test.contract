@@ -1,0 +1,426 @@
+// MOG OPS tests, against the mock server (mock/server.ts) that test and verify start empty
+// for each test. Every test connects with the mock's token first. Numbers carry a no-break
+// space (U+00A0) before their unit and between thousands, as the app shows them.
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "first launch asks for the server and refuses a wrong token"
+  expect tree has "spojeni"
+  expect text "conn-url" == "http://127.0.0.1:8787"
+  expect disabled "conn-save"
+  type "conn-token" "spatny-token"
+  tap "conn-save"
+  clock data
+  expect text "conn-error" == "Server tenhle token nezná."
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  expect tree has "remaining-kcal"
+  expect tree missing "spojeni"
+
+test "Dnes puts meals directly under calories without missions"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  expect text "remaining-kcal" == "1 280 kcal"
+  expect text "kcal-caption" == "Zbývá"
+  expect text "kcal-detail" == "Snědeno 1 220 z 2 500 kcal"
+  expect text "nutrient-p-amount" == "74 / 140 g"
+  expect text "nutrient-p-status" == "zbývá 66 g"
+  expect text "nutrient-c-status" == "zbývá 174 g"
+  expect text "day-sugar-line" == "Z toho cukry 40 g · volné 4 g"
+  expect tree missing "sugar-limits"
+  tap "day-sugars"
+  expect text "sugar-limits" == "Volné cukry denně pod 63 g, ideálně do 31 g."
+  expect tree has "day-sugar-info"
+  tap "day-sugars"
+  expect tree missing "day-sugar-info"
+  expect text "nutrient-f-status" == "zbývá 39 g"
+  expect text "nutrient-fiber-status" == "zbývá 14 g"
+  expect tree has "upcoming-e_plan"
+  expect tree missing "quests-done"
+  expect tree has "food-log"
+  expect tree has "meal-m_1"
+  expect tree has "kcal-bar"
+  expect tree missing "quest-q_protein"
+  expect text "mascot-text" == "Bílkovinám ještě kus chybí. Kotleta by to vyřešila."
+  expect text "brief-title" == "Kotleta bez přílohy a velký Birell"
+  tap "brief-another"
+  clock data
+  expect text "brief-title" == "Tvaroh s ovocem a hrst ořechů"
+  tap "brief-accept"
+  clock data
+  expect tree missing "brief"
+
+test "a text message goes out and comes back with a report"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  expect text "coach-c_1" == "Zapsáno. Do cíle ti chybí 22 g bílkovin, špagety v 1:30 je dorovnají."
+  expect text "transcript-u_1" == "„Kotleta bez přílohy a velkej Birell. Špagety mám s sebou na potom.“"
+  expect tree has "report-rep_1"
+  tap "field-kouc"
+  type "field-kouc" "Dal jsem si skyr s borůvkama"
+  expect focused "field-kouc"
+  tap "send-kouc"
+  clock data
+  clock settle
+  expect text "field-kouc" == ""
+  expect layout "photo-kouc" top <= layout "field-kouc" top + 8
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  expect text "text-u_200" == "Dal jsem si skyr s borůvkama"
+  expect text "coach-c_201" == "Zapsáno. Skyr s borůvkami dává 16 g bílkovin, do cíle ti zbývá 50 g."
+  expect tree has "logged-rep_202"
+  expect tree missing "turn-status"
+  tap "tab-dnes"
+  clock data
+  expect text "nutrient-p-status" == "zbývá 50 g"
+  expect tree missing "mascot-line"
+
+test "a report's chip corrects the meal in one tap"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  tap "chip-c_1"
+  clock data
+  expect text "hint-kouc" == "Uloženo · Malý 0,3 l · 563 kcal za jídlo"
+  clock settle
+  expect tree has "breakdown-rep_1"
+  tap "breakdown-rep_1"
+  clock settle
+  expect tree has "rep_1-nutrition-i_1"
+  tap "open-meal-rep_1"
+  clock data
+  clock settle
+  expect text "meal-title" == "Kotleta a Birell"
+  expect text "meal-kcal" == "563 kcal"
+  expect tree missing "meal-sugar-line"
+
+test "a meal's detail changes the eaten portion"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "meal-m_1"
+  clock data
+  clock settle
+  expect text "meal-title" == "Tvaroh s ovocem"
+  expect text "meal-kcal" == "420 kcal"
+  expect text "meal-caption" == "za celou porci"
+  expect text "meal-sugar-line" == "Z toho cukry 32 g · volné 0 g"
+  tap "portion-50"
+  clock data
+  expect text "meal-kcal" == "210 kcal"
+  expect text "meal-sugar-line" == "Z toho cukry 16 g · volné 0 g"
+  expect text "meal-caption" == "za půl porce"
+  expect tree has "offer-tomorrow"
+  tap "meal-done"
+  clock data
+  clock settle
+  expect text "remaining-kcal" == "1 490 kcal"
+  expect text "day-sugar-line" == "Z toho cukry 24 g · volné 4 g"
+
+test "Detail tréninku opens the linked session from Kouč and history, then returns to its origin"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  clock settle
+  tap "chip-c_w_0_open"
+  clock data
+  clock settle
+  expect text "workout-title" == "Trénink A"
+  expect text "workout-meta" == "2 cviky · 5 sérií"
+  expect text "workout-sets-Bench Press" == "60 kg · 10 / 8 opak."
+  expect tree has "workout-lift-Leg Press"
+  expect text "workout-effort" == "Střední · 3 z 5"
+  tap "workout-done"
+  clock settle
+  expect tree has "chip-c_w_0_open"
+  tap "tab-fitko"
+  clock data
+  tap "history-w_1"
+  clock data
+  clock settle
+  expect text "workout-title" == "Trénink B"
+  expect tree has "workout-lift-Lat Pulldown"
+  tap "workout-done"
+  clock settle
+  tap "history-w_0"
+  clock data
+  clock settle
+  expect text "workout-title" == "Trénink A"
+  expect tree has "workout-lift-Leg Press"
+
+test "Fitko shows the workout and saves its effort"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  expect tree has "lift-Lat Pulldown"
+  expect tree has "coach-note"
+  expect text "effort-value" == "4 z 5"
+  tap "effort-2"
+  clock data
+  expect text "effort-value" == "2 z 5"
+  expect tree has "history-w_1"
+  expect text "effort-description" == "Lehká"
+  tap "toggle-current-plan"
+  expect tree has "plan-Lat Pulldown"
+  tap "fitko-plan"
+  expect text "plan-load-Lat Pulldown" == "50 kg"
+  tap "fitko-latest"
+  expect text "effort-value" == "2 z 5"
+
+test "Mozek switches the chat model and forgets a fact"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  expect name "model-chip" == "Nastavení kouče, Sonnet 5.5"
+  tap "model-chip"
+  clock data
+  clock settle
+  expect text "role-chat-model" == "Sonnet 5.5 · úsilí nízké"
+  tap "role-chat"
+  tap "model-chat-gpt-6.2-sol"
+  clock data
+  expect text "role-chat-model" == "GPT-6.2 Sol"
+  expect tree has "memory-mem_1"
+  tap "memory-mem_1-delete"
+  clock data
+  expect tree missing "memory-mem_1"
+  back
+  clock settle
+  expect name "model-chip" == "Nastavení kouče, GPT-6.2 Sol"
+
+test "Progres shows the check-in, strength and the weight, without looks"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-progres"
+  clock data
+  expect tree has "checkin"
+  expect text "weight-latest" == "75,1 kg"
+  expect tree has "weight-chart"
+  expect tree missing "routine-skin"
+  expect tree missing "looks"
+
+test "an offline message waits in the outbox, then goes out"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  fail fetch "http://127.0.0.1:8787/v1/inputs"
+  type "field-kouc" "Oběd: guláš a knedlík"
+  tap "send-kouc"
+  clock data
+  expect text "kouc-pending" == "1"
+  pass fetch "http://127.0.0.1:8787/v1/inputs"
+  clock +5000
+  clock data
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  expect tree missing "kouc-pending"
+  expect text "text-u_200" == "Oběd: guláš a knedlík"
+  expect tree has "report-rep_202"
+
+test "without a stream the thread is polled"
+  request POST "/__mock/sse" {"enabled": false}
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  clock +1000
+  clock data
+  expect state mode == "poll"
+  expect tree has "coach-c_1"
+  type "field-kouc" "Večeře: kotleta"
+  tap "send-kouc"
+  clock data
+  clock +2000 real
+  clock +4000
+  clock data
+  expect tree has "report-rep_202"
+
+test "a message queued from Dnes opens the empty composer in Kouč"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  expect tree has "photo-dnes"
+  expect tree has "library-dnes"
+  expect tree has "mic-dnes"
+  expect tree missing "send-dnes"
+  tap "field-dnes"
+  type "field-dnes" "Svačina: jablko"
+  expect focused "field-dnes"
+  expect tree has "send-dnes"
+  tap "send-dnes"
+  clock data
+  clock settle
+  expect state nav.tab == "kouc"
+  expect text "field-kouc" == ""
+  expect layout "photo-kouc" top <= layout "field-kouc" top + 8
+  expect tree missing "send-kouc"
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  expect text "text-u_200" == "Svačina: jablko"
+  expect tree has "photo-kouc"
+  expect tree has "library-kouc"
+  expect tree has "mic-kouc"
+
+test "multiple picks, remove and add across tabs, then queue one captioned message from Fitko"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "library-dnes"
+  pick "pick" "assets/cviky/Barbell_Bench_Press.png" "assets/cviky/Cable_Crunch.png"
+  clock data
+  expect state staged.length == 2
+  type "field-dnes" "První a druhá série"
+  tap "tab-fitko"
+  clock data
+  tap "library-fitko"
+  pick "pick" "assets/cviky/Leg_Press.png" "assets/cviky/Pullups.png" "assets/cviky/Side_Lateral_Raise.png"
+  clock data
+  expect state staged.length == 4
+  expect disabled "library-fitko"
+  expect disabled "photo-fitko"
+  expect tree has "unstage-fitko-3"
+  tap "unstage-fitko-1"
+  expect state staged.length == 3
+  expect enabled "library-fitko"
+  tap "library-fitko"
+  pick "pick" cancel
+  clock data
+  expect state staged.length == 3
+  tap "library-fitko"
+  pick "pick" "assets/cviky/Side_Lateral_Raise.png"
+  clock data
+  expect state staged.length == 4
+  expect text "field-fitko" == "První a druhá série"
+  fail fetch "http://127.0.0.1:8787/v1/inputs"
+  tap "send-fitko"
+  clock data
+  clock settle
+  expect state nav.tab == "kouc"
+  expect state staged.length == 0
+  expect text "field-kouc" == ""
+  expect tree missing "staged-kouc"
+  expect state outbox.turns.length == 1
+  expect state outbox.turns.0.bubbles.0.photos.length == 4
+  expect state outbox.turns.0.bubbles.0.text == "První a druhá série"
+  pass fetch "http://127.0.0.1:8787/v1/inputs"
+  clock +5000
+  clock data
+  clock until state live.turnStatus == "done" within 8000
+  clock data
+  // The initial thread already contains one image.
+  expect state live.mediaIds.length == 5
+  expect tree has "photo-u_200-3"
+  expect tree missing "photo-voice-u_200"
+  expect tree missing "kouc-pending"
+
+test "a message queued offline from Progres opens Kouč even after visiting coach settings"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  tap "model-chip"
+  clock data
+  tap "tab-progres"
+  clock data
+  fail fetch "http://127.0.0.1:8787/v1/inputs"
+  type "field-progres" "Test"
+  tap "send-progres"
+  clock data
+  clock settle
+  expect state nav.tab == "kouc"
+  expect tree has "transcript"
+  expect tree has "field-kouc"
+  expect text "kouc-pending" == "1"
+  pass fetch "http://127.0.0.1:8787/v1/inputs"
+
+test "a draft follows from tab to tab"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  type "field-dnes" "Oběd byl"
+  tap "tab-kouc"
+  clock data
+  expect text "field-kouc" == "Oběd byl"
+  expect tree has "send-kouc"
+
+test "a tap on the mic records at once and the cross throws the recording away"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  tap "mic-kouc"
+  expect tree has "take-cancel-kouc"
+  expect tree has "take-stop-kouc"
+  expect tree missing "field-kouc"
+  tap "take-cancel-kouc"
+  clock data
+  expect tree missing "take-kouc"
+  expect tree has "field-kouc"
+
+test "Progres prepares a weigh-in without sending it or replacing an existing draft"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-progres"
+  clock data
+  expect tree missing "days"
+  tap "progress-toggle-days"
+  expect tree has "days"
+  tap "progress-toggle-days"
+  tap "weight-start"
+  expect state draft == "Vážím "
+  expect tree missing "weight-start"
+  tap "tab-kouc"
+  expect state draft == "Vážím "
+  expect tree missing "text-u_200"
+
+test "A meal correction is reversible without sending"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  tap "chip-c_2"
+  clock settle
+  expect tree has "fix-banner"
+  tap "cancel-fix"
+  clock settle
+  expect tree missing "fix-banner"

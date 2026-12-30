@@ -1,0 +1,91 @@
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "A set is logged by one tap, offers the next one, starts the rest and can be taken back"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  tap "tap-lift"
+  clock settle
+  type "tap-search" "shyb"
+  tap "tap-choose-Pull-up"
+  clock data
+  clock settle
+  expect text "tap-name" == "Pull-up"
+  expect text "tap-last" == "Minule (11. 12.): 10 / 10 / 8 opak."
+  expect tree missing "rest"
+  tap "tap-reps-plus"
+  tap "tap-save"
+  clock data
+  clock data
+  expect text "tap-set-1. série" == "11 opakování"
+  expect tree has "rest"
+  expect text "tap-save" == "Zapsat 2. sérii"
+  tap "tap-kg-plus"
+  tap "tap-save"
+  clock data
+  clock data
+  expect text "tap-set-2. série" == "2,5 kg × 10"
+  tap "tap-undo"
+  clock data
+  clock data
+  expect tree missing "tap-set-2. série"
+  expect tree has "tap-set-1. série"
+  tap "rest-stop"
+  clock settle
+  expect tree missing "rest"
+
+test "Without a signal the set stays on the phone, survives a relaunch and goes out later"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  tap "tap-lift"
+  clock settle
+  tap "tap-choose-Bench Press"
+  clock data
+  clock settle
+  fail fetch "http://127.0.0.1:"
+  type "tap-kg" "72,5"
+  tap "tap-save"
+  clock data
+  clock data
+  expect text "tap-set-1. série" == "72,5 kg × 10"
+  expect tree has "tap-waiting"
+  reload
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  expect text "tap-name" == "Bench Press"
+  expect text "tap-set-1. série" == "72,5 kg × 10"
+  expect tree has "tap-waiting"
+  pass fetch "http://127.0.0.1:"
+  clock +6000
+  clock data
+  clock data
+  expect tree missing "tap-waiting"
+  expect text "tap-set-1. série" == "72,5 kg × 10"
+
+test "Nonsense cannot be logged"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-fitko"
+  clock data
+  clock data
+  type "tap-reps" "8,5"
+  expect disabled "tap-save"
+  type "tap-reps" "8"
+  expect enabled "tap-save"

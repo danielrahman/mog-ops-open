@@ -1,0 +1,140 @@
+// Mozek: the person's profile, plan, API keys and mog icon, which model plays which role (Claude or OpenAI, switchable any time), speech to
+// text, what it costs, what the coach remembers, reminders, the connection and licences.
+use SettingsView, RoleView, SetupView from "./shapes.contract"
+use CoachAvatar from "./parts.contract"
+
+component SetupRow
+  props
+    id: string
+    label: string
+    detail: string
+    open: action
+  view
+    button press=open(id) testId=`setup-${id}`
+      column flex=1 min-width=0 gap=2
+        text label
+        text detail font="-exact-subheadline" color="ink.soft" testId=`setup-${id}-detail`
+      image "symbol:forward-chevron" color="ink.soft" font-size="0.8rem"
+
+component MozekScreen
+  props
+    entry: number
+    settings: SettingsView
+    saving: bool
+    server: string
+    notify: string
+    setModel: action
+    setReminders: action
+    allow: action
+    forget: action
+    disconnect: action
+    setup: SetupView
+    face: string
+    openSetup: action
+  view
+    header display="flex" align-items="center" padding="8px 16px"
+      text "Mozek" role="heading" aria-level=2
+    list id="mozek-scroll" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="mozek"
+      if not settings.loaded
+        section
+          row
+            progress aria-label="Načítám nastavení" testId="mozek-loading"
+      else
+        if setup.loaded
+          section
+            header
+              text "Ty"
+            SetupRow(id="profil", label=(setup.name == "" ? "Profil a cíle" : setup.name), detail=`${setup.kcal} kcal · ${setup.protein} g bílkovin`, open=openSetup)
+            SetupRow(id="plan", label="Tréninkový plán", detail=`${setup.planDays}× týdně`, open=openSetup)
+            button press=openSetup("ikona") testId="setup-ikona"
+              CoachAvatar(size=40, photo=face)
+              column flex=1 min-width=0 gap=2
+                text "Mog ikona"
+                text (setup.iconWorking ? "Připravuje se" : setup.iconId == "" ? "Udělej si ji z fotky" : setup.iconPhotos ? "I v ukázkách cviků" : "Hotová") font="-exact-subheadline" color="ink.soft"
+              image "symbol:forward-chevron" color="ink.soft" font-size="0.8rem"
+            SetupRow(id="klice", label="Klíče API", detail=(setup.hasOpenai and setup.hasAnthropic ? "OpenAI i Anthropic" : setup.hasOpenai ? "OpenAI" : setup.hasAnthropic ? "Anthropic" : "Chybí, kouč neodpovídá"), open=openSetup)
+        section
+          header
+            text "Modely"
+          for r in settings.roles key=r.role
+            button popovertarget=`menu-${r.role}` testId=`role-${r.role}`
+              aria-label=`${r.label}: ${r.modelLabel}. Změnit model.`
+              column flex=1 min-width=0 gap=2
+                text r.label
+                text (r.effort == "" ? r.modelLabel : `${r.modelLabel} · ${r.effort}`) font="-exact-subheadline" color="ink.soft"
+                  testId=`role-${r.role}-model`
+              image "symbol:chooser"
+            column id=`menu-${r.role}` popover="auto" role="menu" aria-label=r.label
+              for p in r.options key=p.provider
+                column role="group" aria-label=p.label
+                  for m in p.models key=m.id
+                    button role="menuitemradio" aria-checked=m.checked press=setModel(r.role, p.provider, m.id)
+                      popovertarget=`menu-${r.role}` popovertargetaction="hide" testId=`model-${r.role}-${m.id}`
+                      text m.label
+          footer
+            text (saving ? "Ukládám..." : "Další zpráva už použije nový model. Historie zůstává.")
+        section
+          header
+            text "Přepis hlasu"
+          row
+            text "Model" flex=1
+            text settings.stt color="ink.soft" testId="stt"
+        section
+          header
+            text "Útrata"
+          row
+            text settings.usageSince flex=1
+            text settings.usageTotal font-variant-numeric="tabular-nums" testId="usage-total"
+          for u in settings.usage key=u.provider
+            row
+              column flex=1 min-width=0 gap=2
+                text u.label
+                text u.messages font="-exact-footnote" color="ink.soft"
+              text u.usd color="ink.soft" font-variant-numeric="tabular-nums"
+        section
+          header
+            text "Co si pamatuju"
+          if settings.memory.length == 0
+            row
+              text "Zatím nic." color="ink.soft"
+          for m in settings.memory key=m.id
+            row delete=forget(m.id) testId=`memory-${m.id}`
+              column flex=1 min-width=0 gap=2 padding-top=4 padding-bottom=4
+                text m.text
+                text m.date font="-exact-footnote" color="ink.soft"
+          footer
+            text "Fakt smažeš přejetím doleva. Kouč ho pak zapomene a nebude s ním dál počítat."
+        section
+          header
+            text "Připomínky"
+          row
+            text "Připomínat jídlo, spánek a kontrolu" flex=1 id="reminders-label"
+            input type="checkbox" switch checked=settings.remindersOn change=setReminders aria-labelledby="reminders-label"
+              testId="reminders"
+          if settings.remindersOn and notify == "denied"
+            row
+              text "Upozornění jsou pro MOG OPS vypnutá v Nastavení telefonu." color="danger.ink" font="-exact-footnote" flex=1
+          else if settings.remindersOn and notify == "prompt"
+            button press=allow testId="allow-notifications"
+              text "Povolit upozornění"
+          footer
+            text `Nejvýš ${settings.remindersMax} denně, jen na tomhle zařízení.`
+        section
+          header
+            text "Spojení"
+          row
+            text "Server" flex=1
+            text server color="ink.soft" line-clamp=1 testId="mozek-server"
+          button commandfor=`disconnect-${entry}` command="show-modal" destructive=true testId="disconnect"
+            text "Odpojit"
+        section
+          header
+            text "Licence"
+          row padding-top=6 padding-bottom=6
+            text "Ilustrace cviků: Apoorv Darshan, Fud AI, licence MIT. Plné znění v assets/cviky/LICENSE.txt." font="-exact-footnote" color="ink.soft" flex=1
+    dialog id=`disconnect-${entry}` role="alertdialog" aria-label="Odpojit server?"
+      text "Token se z tohoto zařízení smaže. Data na serveru zůstanou."
+      button press=disconnect destructive=true commandfor=`disconnect-${entry}` command="close" testId="disconnect-confirm"
+        text "Odpojit"
+      button commandfor=`disconnect-${entry}` command="close" testId="disconnect-cancel"
+        text "Zrušit"

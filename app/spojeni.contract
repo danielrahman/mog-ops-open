@@ -1,0 +1,50 @@
+// First launch: the server's address and its token. Shown in Dnes's place until a
+// connection is saved (a persisted address in the root), so a relaunch opens on Dnes.
+use CoachAvatar from "./parts.contract"
+
+component Spojeni
+  props
+    initial: string
+    connect: action
+    busy: bool
+    error: string
+  state edited = false
+  state url = ""
+  state token = ""
+  derive address = edited ? url : initial
+  derive blocked = busy or token.trim() == "" or address.trim() == ""
+  action editUrl(v: string)
+    edited = true
+    url = v
+  action editToken(v: string)
+    token = v
+  action submit
+    if not blocked
+      connect(address.trim(), token.trim())
+  view
+    list id="spojeni-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="spojeni"
+      section
+        row padding-top=16 padding-bottom=12
+          column flex=1 min-width=0 gap=8 align-items="center" text-align="center"
+            CoachAvatar(size=96, photo="")
+            text "MOG OPS" role="heading" aria-level=1 font="-exact-title1" font-weight=700
+            text "Připoj se ke svému serveru. Token je MOG_TOKEN z nastavení serveru." color="ink.soft"
+      section
+        header
+          text "Spojení"
+        row
+          input type="url" value=address input=editUrl placeholder="https://..." aria-label="Adresa serveru"
+            autocapitalize="none" autocorrect="off" spellcheck=false inputmode="url" enterkeyhint="next"
+            flex=1 min-width=0 testId="conn-url"
+        row
+          input type="password" value=token input=editToken placeholder="Token" aria-label="Token"
+            autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="go" submit=submit
+            aria-invalid=(error != "") flex=1 min-width=0 testId="conn-token"
+        if error != ""
+          row
+            text error color="danger.ink" flex=1 min-width=0 role="alert" testId="conn-error"
+        footer
+          text "Token se uloží do zabezpečeného úložiště zařízení a nikam jinam."
+      section
+        button press=submit disabled=blocked testId="conn-save"
+          text (busy ? "Připojuji..." : "Připojit")

@@ -1,0 +1,141 @@
+// The thread of a chat: who moves it, and where it stands. One rule: a sent message goes to the
+// top of the view once, its answer is written into the room kept free under it, and from there
+// only the reader moves the view. The app writes the turns; this file never sees their content.
+//
+//   ChatThread(id="transcript", last=lastKey, count=turns.length, sent=sentKey, jumpLabel="Na konec")
+//     for t in turns key=t.key
+//       ChatTurn(turn=t.key)
+//         ...the question, the answer, the app's cards, ChatWorking in the last turn
+//
+// A turn is one row of the list: a question and everything that answers it. Its key must stay the
+// same when the stored message takes the place of the one just sent (chat/turns.ts).
+
+// At the end of what was written; the room kept under a short answer is not an end to follow.
+fn atEndNow(m: option<ScrollMetrics>, roomy: bool): bool = match m { case some(v) => not roomy and v.scrollHeight - v.scrollTop - v.clientHeight <= 4, case none => false }
+
+component ChatThread
+  props
+    // The list's id and testId; the button to the end is `<id>-jump`.
+    id: string
+    // The key of the last turn, and how many turns there are. "" and 0 before the thread loads.
+    last: string
+    count: number
+    // The key of the turn the person sent from here last, "" until they do.
+    sent: string
+    jumpLabel: string
+  // The view's size, and the room a pinned turn keeps: the tallest the view has been at this width.
+  // A keyboard that opens shrinks the view and not the room, so the turn has where to stand when it
+  // closes again and the end of the list never passes the reader on the way.
+  state port = 0
+  state width = 0
+  state room = 0
+  // The height of the last turn's content; the turn that has the view to itself.
+  state used = 0
+  state pinned = ""
+  // The list follows its end: when it opens and after the person goes to the end themselves.
+  state following = true
+  state atEnd = true
+  state away = false
+  // On the way to the end after a press; the last offset, to tell which way the view moves.
+  state chasing = false
+  state offset = 0
+  state seen = ""
+  state seenCount = 0
+  slot
+    chatPinned = pinned
+    chatRoom = room
+    chatGrew = grew
+    chatHold = hold
+  action sized(w: number, h: number)
+    if h > 0
+      let next = w == width ? max(room, h) : h
+      room = next
+      width = w
+      look(next, used)
+    port = h
+  action grew(turn: string, w: number, h: number)
+    if turn == last
+      used = h
+      look(room, h)
+  action moved(x: number, y: number)
+    let down = y > offset
+    offset = y
+    if not down
+      chasing = false
+    look(room, used)
+    if down and atEndNow(scrollMetrics(id), pinned == last and pinned != "" and used < room)
+      following = true
+  // An answer that grew while the view travelled left the end further down: one more step reaches it.
+  action rested
+    if chasing
+      chasing = false
+      if away
+        scrollIntoView(id, last, block="end", behavior="instant")
+  // The room under a short answer is not content, so it does not count as something hidden.
+  action look(space: number, content: number)
+    match scrollMetrics(id)
+      case some(m)
+        let spare = pinned == last and pinned != "" ? max(0, space - content) : 0
+        let below = m.scrollHeight - m.scrollTop - m.clientHeight - spare
+        atEnd = below <= 4
+        away = below > 40
+      case none
+        away = false
+  // What the person unfolds stays under their finger: a card that opens calls this first.
+  action hold
+    following = false
+  // A new turn is brought to the top when the person sent it, or was at the end when it came. One
+  // that arrives while they read above stays out of their way. A hidden tab has no height: a turn
+  // sent from another tab is placed once the thread shows.
+  task arrivals when port > 0 and last != "" key=`${last} ${count}`
+    change(arrived)
+  action arrived
+    let fresh = last != seen and count > seenCount
+    if fresh and (last == sent or (seen != "" and atEnd))
+      pinned = last
+      following = false
+      let far = match scrollMetrics(id) { case some(m) => m.scrollHeight - m.scrollTop - m.clientHeight > m.clientHeight * 2, case none => false }
+      if far
+        scrollIntoView(id, last, block="start", behavior="instant")
+      else
+        scrollIntoView(id, last, block="start", behavior="smooth")
+    seen = last
+    seenCount = count
+  // To the end and on with it. A turn shorter than its room ends above the list's end.
+  action jump
+    // A long way is not travelled through: its rows are not measured yet.
+    let far = match scrollMetrics(id) { case some(m) => m.scrollHeight - m.scrollTop - m.clientHeight > m.clientHeight * 2, case none => false }
+    following = true
+    chasing = true
+    away = false
+    if pinned == last and used < room
+      scrollIntoView(id, last, offset=max(0, used - port), behavior="smooth")
+    else if far
+      scrollIntoView(id, last, block="end", behavior="instant")
+    else
+      scrollIntoView(id, last, block="end", behavior="smooth")
+  view
+    column flex=1 min-height=0 position="relative" display="flex" flex-direction="column"
+      list id=id appearance="none" virtualized=true align-content="end" scroll-start="end" scrollFollowEnd=following
+        keyboardDismissMode="interactive" flex=1 min-height=0 resize=sized scroll=moved scrollend=rested testId=id
+        children
+      if away
+        button press=jump appearance="none" position="absolute" bottom=8 left="calc(50% - 22px)" width=44 height=44 border-radius=22
+          display="flex" align-items="center" justify-content="center" aria-label=jumpLabel testId=`${id}-jump`
+          row width=36 height=36 border-radius=18 background-color="chat.reply" border="1px solid chat.line"
+            align-items="center" justify-content="center" box-shadow="0 2px 8px rgba(0, 0, 0, 0.18)"
+            image "symbol:forward-chevron" rotate="90deg" color="chat.ink" font-size=15
+
+// One turn. The pinned one is at least as tall as the view, so its answer grows without moving anything.
+component ChatTurn
+  props
+    turn: string
+  inject
+    chatPinned: string
+    chatRoom: number
+    chatGrew: action
+  slot
+  view
+    column min-height=(chatPinned == turn ? chatRoom : 0)
+      column resize=chatGrew(turn)
+        children

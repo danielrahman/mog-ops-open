@@ -1,0 +1,181 @@
+// Detail jídla: a sheet from a report or a meal row. How much was eaten (in quarters),
+// what that part costs with its range, the macros, the one-tap choices that move the
+// estimate most, and the leftover offered tomorrow. Every change is a PATCH.
+use MealView, ItemView, MediaFile, Reply, confidenceBg, confidenceInk from "./shapes.contract"
+use Tag, SugarRows from "./parts.contract"
+
+component JidloScreen
+  props
+    entry: number
+    server: string
+    id: string
+    rev: number
+    done: action
+    fix: action
+  state picked = -1
+  resource meal = loadMeal(server, id) with rev as shape MealView else empty()
+  resource photo = mediaPath(server, meal.photoId) when meal.photoId != "" as shape MediaFile else empty()
+  mutation patched as shape Reply queue refreshes meal
+  mutation removed as shape Reply then afterRemove
+  derive ready = meal.loaded and meal.id == id and meal.server == server
+  derive fraction = pending(patched) and picked >= 0 ? picked : meal.fraction
+  derive patchError = match patched { case some(r) => r.error, case none => (match removed { case some(r) => r.error, case none => "" }) }
+  action portion(f: number)
+    picked = f
+    send patched = setPortion(server, id, f)
+  action choose(driverId: string, optionId: string)
+    send patched = chooseDriver(server, id, driverId, optionId)
+  action offer(on: bool)
+    send patched = setLeftoverOffer(server, id, on)
+  action askDelete
+    showModal(`delete-${entry}`)
+  action remove
+    send removed = deleteMeal(server, id)
+  action afterRemove
+    match removed
+      case some(r)
+        if r.ok
+          done()
+      case none
+        picked = picked
+  action reload
+    refresh meal
+  view
+    header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+      button press=done aria-label="Zavřít" testId="meal-close"
+        image "symbol:close"
+      text "Detail jídla" role="heading" aria-level=2
+      button press=done buttonStyle="bordered-prominent" accent-color="primary" aria-label="Hotovo" testId="meal-done"
+        image "symbol:checkmark"
+    scroll id="jidlo-scroll" flex=1 min-height=0 testId="jidlo-scroll"
+      if not ready
+        column padding=48 align-items="center" gap=12
+          if failed(meal)
+            text "Jídlo se nepodařilo načíst." color="ink.soft"
+            button press=reload buttonStyle="bordered" testId="meal-retry"
+              text "Zkusit znovu"
+          else
+            progress aria-label="Načítám jídlo" testId="meal-loading"
+      else
+        column padding="8px 16px 96px" gap=20
+          row gap=12 align-items="center"
+            if photo.path != ""
+              image photo.path width=64 height=64 object-fit="cover" border-radius=12 alt="Fotka jídla"
+            column flex=1 min-width=0 gap=2
+              text meal.title font="-exact-title2" font-weight=700 testId="meal-title"
+              row gap=8 align-items="center" flex-wrap="wrap"
+                text meal.time color="ink.soft" font="-exact-subheadline"
+                Tag(label=meal.confidenceLabel, bg=confidenceBg(meal.confidence), ink=confidenceInk(meal.confidence))
+          column gap=10
+            text "Kolik jsi snědl" font="-exact-headline" id="portion-label"
+            row role="radiogroup" aria-labelledby="portion-label" width="100%" -exact-control-size="large" testId="portion"
+              button role="radio" aria-checked=(fraction == 0) press=portion(0) flex=1 testId="portion-0"
+                text "Nic"
+              button role="radio" aria-checked=(fraction == 0.25) press=portion(0.25) flex=1 testId="portion-25"
+                text "¼" aria-label="čtvrtinu"
+              button role="radio" aria-checked=(fraction == 0.5) press=portion(0.5) flex=1 testId="portion-50"
+                text "½" aria-label="půlku"
+              button role="radio" aria-checked=(fraction == 0.75) press=portion(0.75) flex=1 testId="portion-75"
+                text "¾" aria-label="tři čtvrtiny"
+              button role="radio" aria-checked=(fraction == 1) press=portion(1) flex=1 testId="portion-100"
+                text "Celé"
+            if meal.hasLeftover
+              row gap=8 flex-wrap="wrap"
+                Tag(label=`Snědeno ${fractionLabel(fraction)}`, bg="done.bg", ink="done.ink")
+                Tag(label=`V lednici ${fractionLabel(1 - fraction)}`, bg="info.bg", ink="info.ink")
+          column gap=8
+            row gap=8 align-items="baseline" flex-wrap="wrap"
+              text meal.kcal font="-exact-large-title" font-weight=700 font-variant-numeric="tabular-nums" testId="meal-kcal"
+              text meal.kcalCaption color="ink.soft" testId="meal-caption"
+            column position="relative" height=14 testId="meal-range" aria-label=`Odhad ${meal.rangeLow} až ${meal.rangeHigh} kcal`
+              view position="absolute" left=0 right=0 top=4 height=6 border-radius=3 background-color="well"
+              view position="absolute" left=`${meal.rangeLowAt * 100}%` width=`${max(1, (meal.rangeHighAt - meal.rangeLowAt) * 100)}%`
+                top=4 height=6 border-radius=3 background-color="coach.band"
+              view position="absolute" left=`calc(${meal.pointAt * 100}% - 1.5px)` top=0 width=3 height=14 border-radius=2
+                background-color="ink"
+            row justify-content="space-between"
+              text meal.rangeLow font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+              text meal.rangeHigh font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+          row gap=12 flex-wrap="wrap"
+            Macro(value=meal.protein, label="bílkoviny")
+            Macro(value=meal.carbs, label="sacharidy")
+            Macro(value=meal.fat, label="tuky")
+            Macro(value=meal.fiber, label="vláknina")
+          SugarRows(sugar=meal.sugar, prefix="meal")
+          for d in meal.drivers key=d.id
+            column gap=8 testId=`driver-${d.id}`
+              text `Odhad nejvíc mění ${d.label}` font="-exact-headline" id=`driver-label-${d.id}`
+              // A segmented control like the portion above: one short label a segment, and
+              // what each choice changes on the line under it.
+              row role="radiogroup" aria-labelledby=`driver-label-${d.id}` width="100%" flex-wrap="wrap"
+                for o in d.options key=o.id
+                  button role="radio" aria-checked=o.selected press=choose(d.id, o.id) flex="1 1 5rem"
+                    testId=`option-${o.id}`
+                    text o.label
+              if d.deltas != ""
+                text (meal.fraction < 1 ? `Za celou porci · ${d.deltas}` : d.deltas) font="-exact-footnote" color="ink.soft" testId=`driver-deltas-${d.id}`
+          if meal.items.length > 0
+            column gap=8
+              text (meal.fraction > 0 ? "Rozpis snědené porce" : "Odložené položky") font="-exact-headline"
+              MealItems(items=meal.items, adjustment=meal.adjustment, expanded=true, prefix="meal")
+          if meal.hasLeftover
+            row gap=10 align-items="center" flex-wrap="wrap" padding-top=12 border-top="1px solid hairline"
+              column flex="1 1 12rem" min-width=0 gap=2
+                row gap=8 align-items="center"
+                  image "symbol:package" color="info.ink"
+                  text "Nabídnout zbytek zítra" id="offer-label" flex=1 min-width=0
+                text meal.leftoverLabel font="-exact-footnote" color="ink.soft"
+              input type="checkbox" switch checked=meal.offerTomorrow change=offer aria-labelledby="offer-label" testId="offer-tomorrow"
+          if patchError != ""
+            text patchError color="danger.ink" font="-exact-footnote" testId="meal-error"
+          column gap=8
+            button press=fix(id) buttonStyle="bordered" testId="meal-fix"
+              text "Opravit s koučem"
+            button press=askDelete buttonStyle="borderless" destructive=true testId="meal-delete"
+              text "Smazat jídlo"
+    dialog id=`delete-${entry}` role="alertdialog" aria-label="Smazat jídlo?"
+      text "Jídlo zmizí z dneška i ze součtů."
+      button press=remove destructive=true commandfor=`delete-${entry}` command="close" testId="delete-confirm"
+        text "Smazat"
+      button commandfor=`delete-${entry}` command="close" testId="delete-cancel"
+        text "Nechat"
+
+fn fractionLabel(f: number): string = f <= 0 ? "nic" : f == 0.25 ? "¼" : f == 0.5 ? "½" : f == 0.75 ? "¾" : f >= 1 ? "vše" : `${round(f * 100)} %`
+
+// One breakdown for the sheet and the expandable card in Kouč.
+component MealItems
+  props
+    items: ItemView[]
+    adjustment: string
+    expanded: bool
+    prefix: string
+  view
+    column gap=8
+      for it in items key=it.id
+        column gap=3
+          row gap=8 align-items="baseline" flex-wrap="wrap"
+            text it.name flex="1 1 9rem" min-width=0 color="ink" overflow-wrap="break-word"
+            if it.tag == "leftover"
+              text "Na později" color="info.ink" font="-exact-subheadline"
+            else if not expanded and it.kcal != ""
+              text it.kcal font="-exact-subheadline" font-variant-numeric="tabular-nums" color="ink.soft"
+          if expanded
+            if it.portion != "" or it.range != ""
+              row gap=8 flex-wrap="wrap" justify-content="space-between"
+                if it.portion != ""
+                  text it.portion font="-exact-footnote" color="ink.soft" overflow-wrap="break-word"
+                if it.range != ""
+                  text it.range font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+            if it.nutrition != ""
+              text it.nutrition font="-exact-subheadline" font-variant-numeric="tabular-nums" testId=`${prefix}-nutrition-${it.id}`
+      if expanded and adjustment != ""
+        text adjustment font="-exact-subheadline" font-variant-numeric="tabular-nums" padding-top=8 border-top="1px solid hairline" testId=`${prefix}-adjustment`
+
+component Macro
+  props
+    value: string
+    label: string
+  view
+    column flex="1 1 4.5rem" min-width=0 gap=2
+      text value font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums"
+      text label font="-exact-footnote" color="ink.soft"

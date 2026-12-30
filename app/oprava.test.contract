@@ -1,0 +1,37 @@
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "A meal button reports a refused change, updates its own card and lets me revert it"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "tab-kouc"
+  clock data
+  tap "breakdown-rep_1"
+  clock settle
+  expect name "breakdown-rep_1" == "Skrýt rozpis"
+  tap "breakdown-rep_1"
+  clock settle
+  fail fetch "http://127.0.0.1:"
+  tap "chip-c_1"
+  clock data
+  expect text "hint-kouc" == "Server je nedostupný. Zkontroluj připojení a zkus to znovu."
+  pass fetch "http://127.0.0.1:"
+  tap "chip-c_1"
+  clock data
+  clock settle
+  expect text "hint-kouc" == "Uloženo · Malý 0,3 l · 563 kcal za jídlo"
+  expect name "breakdown-rep_1" == "Rozpis po položkách"
+  expect tree missing "rep_1-nutrition-i_1"
+  tap "breakdown-rep_1"
+  clock settle
+  expect name "breakdown-rep_1" == "Skrýt rozpis"
+  expect tree has "rep_1-nutrition-i_1"
+  tap "chip-c_1"
+  clock data
+  clock settle
+  expect text "hint-kouc" == "Uloženo · Velký 0,5 l · 605 kcal za jídlo"
+  expect tree missing "rep_1-adjustment"

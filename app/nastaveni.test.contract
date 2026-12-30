@@ -1,0 +1,160 @@
+// The setup on a server nobody has set up yet (the mock's token "mog-new"), and its pages opened later from Mozek.
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "a new server is set up page by page and then opens Dnes"
+  type "conn-token" "mog-new"
+  tap "conn-save"
+  clock data
+  clock data
+  expect text "setup-title" == "Kdo jsi"
+  expect tree missing "remaining-kcal"
+  type "setup-name" "Alex"
+  tap "goal-gain"
+  type "setup-weight" "70"
+  clock data
+  expect text "setup-kcal" == "2450"
+  expect text "setup-protein" == "125"
+  type "setup-protein" "130"
+  tap "setup-next"
+  expect text "setup-title" == "Připoj AI"
+  type "key-openai" "spatny"
+  tap "key-save-openai"
+  clock data
+  expect text "key-error-openai" == "Tohle nevypadá jako klíč OpenAI."
+  type "key-openai" "sk-proj-abcdwxyz"
+  tap "key-save-openai"
+  clock data
+  clock data
+  expect text "key-status-openai" == "Připojeno, končí na wxyz"
+  expect text "key-openai" == ""
+  expect tree missing "key-error-openai"
+  tap "setup-next"
+  expect text "setup-title" == "Mog ikona"
+  expect enabled "icon-pick"
+  tap "setup-next"
+  expect text "setup-title" == "Tvoje cviky"
+  clock data
+  expect tree has "lift-card-Chest Press"
+  tap "gear-dumbbells"
+  tap "days-2"
+  clock data
+  expect tree missing "lift-card-Chest Press"
+  expect tree has "lift-card-Goblet Squat"
+  expect text "plan-day-meta" == "6 cviků · 15 sérií"
+  tap "lift-Goblet Squat"
+  clock settle
+  tap "sets-more"
+  clock data
+  expect text "dose-Goblet Squat" == "4 × 8-12"
+  tap "swap-Dumbbell Lunge"
+  clock data
+  expect tree missing "lift-card-Goblet Squat"
+  expect text "dose-Dumbbell Lunge" == "4 × 8-12"
+  tap "plan-day-B"
+  clock data
+  expect text "plan-title" == "Trénink B"
+  tap "plan-add"
+  tap "group-core"
+  tap "add-Dead Bug"
+  clock data
+  expect tree has "lift-card-Dead Bug"
+  tap "setup-next"
+  expect text "setup-title" == "Hotovo"
+  expect text "setup-summary-name" == "Alex"
+  expect text "setup-summary-targets" == "2450 kcal · 130 g bílkovin denně"
+  expect tree missing "setup-no-key"
+  type "setup-note" "Nejím ryby."
+  tap "setup-save"
+  clock data
+  clock data
+  clock settle
+  expect tree missing "setup"
+  expect tree has "remaining-kcal"
+  tap "tab-kouc"
+  tap "model-chip"
+  clock data
+  clock settle
+  expect tree has "setup-profil"
+  expect text "setup-profil-detail" == "2450 kcal · 130 g bílkovin"
+  expect text "setup-plan-detail" == "2× týdně"
+  expect text "setup-klice-detail" == "OpenAI"
+
+test "the plan opens from Mozek with the saved exercises and saves an edit"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  expect tree missing "setup"
+  tap "tab-kouc"
+  tap "model-chip"
+  clock data
+  clock settle
+  tap "setup-plan"
+  clock data
+  clock settle
+  expect text "plan-day-meta" == "7 cviků · 16 sérií"
+  tap "lift-Chest Press"
+  clock settle
+  expect tree has "swap-Bench Press"
+  tap "lift-remove"
+  clock data
+  expect tree missing "lift-card-Chest Press"
+  tap "setup-save"
+  clock data
+  clock data
+  clock settle
+  expect tree has "mozek"
+  tap "setup-plan"
+  clock data
+  clock settle
+  expect tree missing "lift-card-Chest Press"
+
+test "without an OpenAI key the icon page says what is missing"
+  type "conn-token" "mog-new"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "setup-next"
+  expect text "setup-title" == "Připoj AI"
+  tap "setup-next"
+  expect tree has "icon-needs-key"
+  expect disabled "icon-pick"
+  tap "setup-back"
+  expect text "setup-title" == "Připoj AI"
+
+test "a portrait becomes the mog icon after consent, and the icon can be deleted"
+  type "conn-token" "mog-new"
+  tap "conn-save"
+  clock data
+  clock data
+  tap "setup-next"
+  type "key-openai" "sk-proj-abcdwxyz"
+  tap "key-save-openai"
+  clock data
+  clock data
+  tap "setup-next"
+  expect tree missing "icon-create"
+  tap "icon-pick"
+  pick "portrait-input" "assets/icon/mog-1024.png"
+  clock settle
+  expect text "icon-status" == "Vyber styl a potvrď."
+  expect disabled "icon-create"
+  tap "style-clay"
+  tap "icon-consent"
+  tap "icon-create"
+  clock data
+  clock data
+  clock data
+  expect tree has "icon-ready"
+  expect text "icon-status" == "Tohle jsi ty v MOG OPS."
+  tap "icon-photos"
+  clock data
+  clock data
+  tap "icon-remove"
+  clock data
+  clock data
+  expect tree missing "icon-ready"
+  expect tree missing "icon-photos"

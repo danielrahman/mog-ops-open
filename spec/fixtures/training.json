@@ -1,0 +1,164 @@
+{
+ "next": {
+  "title": "Trénink B",
+  "when": "čtvrtek",
+  "exercises": [
+   {
+    "name": "Lat Pulldown",
+    "target": "3 × 10 @ 50 kg"
+   },
+   {
+    "name": "Incline Dumbbell Press",
+    "target": "3 × 10 @ 20 kg",
+    "note": "zůstává, dokud nedáš 3 × 10"
+   },
+   {
+    "name": "Romanian Deadlift",
+    "target": "2 × 10 @ 42,5 kg"
+   },
+   {
+    "name": "Shoulder Press",
+    "target": "2 × 11 @ 35 kg"
+   }
+  ]
+ },
+ "latest": {
+  "id": "w_1",
+  "at": "2026-12-14T17:41:00+01:00",
+  "dayKey": "2026-12-14",
+  "title": "Trénink B",
+  "durationMin": 65,
+  "effort": 4,
+  "transcriptEntryId": "u_9",
+  "exercises": [
+   {
+    "name": "Lat Pulldown",
+    "sets": [
+     {
+      "kg": 47.5,
+      "reps": 11
+     },
+     {
+      "kg": 47.5,
+      "reps": 10
+     },
+     {
+      "kg": 47.5,
+      "reps": 9,
+      "toFailure": true
+     }
+    ],
+    "prev": {
+     "kg": 45,
+     "reps": [
+      12,
+      11,
+      10
+     ]
+    },
+    "badge": {
+     "kind": "record",
+     "label": "Rekord"
+    }
+   },
+   {
+    "name": "Incline Dumbbell Press",
+    "sets": [
+     {
+      "kg": 20,
+      "reps": 10
+     },
+     {
+      "kg": 20,
+      "reps": 9
+     },
+     {
+      "kg": 20,
+      "reps": 8
+     }
+    ],
+    "prev": {
+     "kg": 20,
+     "reps": [
+      10,
+      8,
+      8
+     ]
+    },
+    "badge": {
+     "kind": "reps",
+     "label": "+1 opak."
+    }
+   },
+   {
+    "name": "Romanian Deadlift",
+    "sets": [
+     {
+      "kg": 40,
+      "reps": 10
+     },
+     {
+      "kg": 40,
+      "reps": 10
+     }
+    ],
+    "prev": {
+     "kg": 35,
+     "reps": [
+      10,
+      10
+     ]
+    },
+    "badge": {
+     "kind": "weight",
+     "label": "+5 kg"
+    }
+   },
+   {
+    "name": "Shoulder Press",
+    "sets": [
+     {
+      "kg": 35,
+      "reps": 11
+     },
+     {
+      "kg": 35,
+      "reps": 10,
+      "rir": 2
+     }
+    ],
+    "prev": {
+     "kg": 35,
+     "reps": [
+      10,
+      10
+     ]
+    },
+    "badge": {
+     "kind": "reps",
+     "label": "+1 opak."
+    }
+   }
+  ]
+ },
+ "history": [
+  {
+   "id": "w_1",
+   "at": "2026-12-14T17:41:00+01:00",
+   "title": "Trénink B",
+   "volumeKg": 4560,
+   "effort": 4
+  },
+  {
+   "id": "w_0",
+   "at": "2026-12-11T17:20:00+01:00",
+   "title": "Trénink A",
+   "volumeKg": 5120,
+   "effort": 3
+  }
+ ],
+ "coachNote": {
+  "title": "Lat Pulldown 50 kg",
+  "body": "Incline Dumbbell Press zůstává na 20 kg, dokud nedáš 3 × 10. Romanian Deadlift šel lehce, příště 42,5 kg."
+ }
+}

@@ -1,0 +1,161 @@
+// Logging a set by a tap: the lift, the weight and repetitions of the set offered next, and the rest after it. It works
+// without a signal and never asks the coach (app/lib/sets.ts).
+use MediaFile, TapLift, pathOf from "./shapes.contract"
+use Card, ExerciseIcon, ExpandIcon from "./parts.contract"
+
+fn restClock(ms: number): string = `${floor(ms / 60000)}:${floor(ms / 1000) % 60 < 10 ? "0" : ""}${floor(ms / 1000) % 60}`
+fn amount(text: string): number = match parseNumber(text.replaceAll(",", ".")) { case some(n) => n, case none => -1 }
+
+component SetLogger
+  props
+    portraits: MediaFile[]
+    lift: TapLift
+    lifts: TapLift[]
+    waiting: number
+    busy: bool
+    error: string
+    restLeft: number
+    resting: bool
+    restSec: number
+    canAlert: bool
+    log: action
+    undo: action
+    pick: action
+    stopRest: action
+    changeRest: action
+    alert: action
+  state choosing = false
+  state query = ""
+  // What the person changed belongs to one offered set; the next set starts from its own offer.
+  state editKey = ""
+  state kgEdit = ""
+  state repsEdit = ""
+  derive key = `${lift.name}/${lift.sets.length}/${lift.kg}/${lift.reps}`
+  derive kg = editKey == key ? kgEdit : lift.kg
+  derive reps = editKey == key ? repsEdit : lift.reps
+  derive kgValue = amount(kg)
+  derive repsValue = amount(reps)
+  derive valid = kgValue >= 0 and kgValue <= 500 and repsValue >= 1 and repsValue <= 200 and floor(repsValue) == repsValue
+  derive wanted = foldAccents(query.trim()).toLowerCase()
+  derive found = wanted == "" ? lifts : lifts.filter(l => l.search.includes(wanted))
+  action edit(k: string, r: string)
+    editKey = key
+    kgEdit = k
+    repsEdit = r
+  action typeKg(v: string)
+    edit(v, reps)
+  action typeReps(v: string)
+    edit(kg, v)
+  action stepKg(by: number)
+    edit(max(0, min(500, round((max(0, kgValue) + by) * 100) / 100)).toString().replaceAll(".", ","), reps)
+  action stepReps(by: number)
+    edit(kg, max(1, min(200, floor(max(0, repsValue)) + by)).toString())
+  action save
+    if valid and not busy
+      blur("tap-kg")
+      blur("tap-reps")
+      log(lift.name, kgValue, repsValue, lift.title)
+  action toggleChoice
+    choosing = not choosing
+    query = ""
+  action search(v: string)
+    query = v
+  action choose(name: string)
+    pick(name)
+    choosing = false
+    query = ""
+  view
+    column testId="set-logger"
+      Card()
+        button appearance="none" press=toggleChoice aria-expanded=choosing aria-label=`Cvik ${lift.name}. Změnit cvik` min-height=48 width="100%" text-align="left" testId="tap-lift"
+          row gap=10 align-items="center" width="100%" color="ink"
+            if pathOf(portraits, lift.photoKey) != "" or lift.preview != ""
+              ExerciseIcon(photo=pathOf(portraits, lift.photoKey), fallback=lift.preview, size=48)
+            column flex=1 min-width=0 gap=1
+              text lift.name font="-exact-title3" font-weight=700 testId="tap-name"
+              text (lift.cs != "" ? `${lift.cs} · změnit` : "Změnit cvik") font="-exact-footnote" color="ink.soft"
+            ExpandIcon(expanded=choosing)
+        if choosing
+          column gap=4 testId="tap-choices"
+            input value=query input=search placeholder="Hledat cvik" aria-label="Hledat cvik" autocorrect="off" enterkeyhint="done" height=44 width="100%" box-sizing="border-box"
+              padding="0 12px" border-radius=10 background-color="well" color="ink" testId="tap-search"
+            for l in found key=l.name
+              column
+                if l.heading != "" and wanted == ""
+                  text l.heading font="-exact-footnote" font-weight=600 color="ink.soft" padding="12px 0 4px" role="heading" aria-level=3
+                button appearance="none" press=choose(l.name) width="100%" min-height=44 text-align="left" border-top="1px solid hairline" testId=`tap-choose-${l.name}`
+                  row gap=8 align-items="center" width="100%" color="ink"
+                    column flex=1 min-width=0
+                      text l.name font-weight=500
+                      text l.cs font="-exact-footnote" color="ink.soft"
+                    if l.sets.length > 0
+                      text `${l.sets.length}×` font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums"
+                    if l.name == lift.name
+                      image "symbol:checkmark" color="done.ink"
+            if found.length == 0
+              text "Takový cvik tu není. Nadiktuj ho Koučovi, příště už v seznamu bude." color="ink.soft" font="-exact-footnote" padding="8px 0"
+        else
+          column gap=2
+            if lift.target != ""
+              text lift.target font="-exact-subheadline" font-variant-numeric="tabular-nums" testId="tap-target"
+            text lift.last font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums" testId="tap-last"
+          if lift.sets.length > 0
+            column border-top="1px solid hairline" padding-top=6
+              for s in lift.sets key=s.id
+                row gap=8 align-items="center" min-height=36
+                  text s.label color="ink.soft" font="-exact-subheadline" min-width=58
+                  column flex=1 min-width=0
+                    text s.value font-weight=600 font-variant-numeric="tabular-nums" testId=`tap-set-${s.label}`
+                    if s.status != ""
+                      text s.status font="-exact-footnote" color="ink.soft"
+                  if s.undo
+                    button press=undo(s.id) buttonStyle="borderless" min-height=44 disabled=busy aria-label=`Vrátit ${s.label}` testId="tap-undo"
+                      text "Vrátit"
+          Stepper(id="tap-kg", label="kg", value=kg, mode="decimal", type=typeKg, down=stepKg(-lift.step), up=stepKg(lift.step), minus="Ubrat váhu", plus="Přidat váhu", name="Váha v kilogramech")
+          Stepper(id="tap-reps", label="opakování", value=reps, mode="numeric", type=typeReps, down=stepReps(-1), up=stepReps(1), minus="Ubrat opakování", plus="Přidat opakování", name="Počet opakování")
+          button press=save buttonStyle="filled" accent-color="primary" -exact-control-size="large" width="100%" min-height=52 disabled=(not valid or busy) testId="tap-save"
+            text `Zapsat ${lift.sets.length + 1}. sérii` font-weight=600
+          if error != ""
+            text error color="danger.ink" font="-exact-footnote" role="alert" testId="tap-error"
+          else if waiting > 0
+            text "Uloženo v telefonu. Na server se pošle, jakmile bude signál." color="ink.soft" font="-exact-footnote" role="status" testId="tap-waiting"
+        if resting
+          column gap=8 padding-top=12 border-top="1px solid hairline" testId="rest"
+            row gap=8 align-items="center"
+              column flex=1 min-width=0
+                text (restLeft > 0 ? "Pauza" : "Pauza skončila") font="-exact-footnote" color=(restLeft > 0 ? "ink.soft" : "done.ink") role="status"
+                text restClock(restLeft + 999) font="-exact-title1" font-weight=700 font-variant-numeric="tabular-nums" testId="rest-clock"
+              button press=changeRest(-30) buttonStyle="bordered" min-height=44 aria-label="Zkrátit pauzu o 30 sekund" disabled=(restSec <= 30) testId="rest-less"
+                text "−30 s"
+              button press=changeRest(30) buttonStyle="bordered" min-height=44 aria-label="Prodloužit pauzu o 30 sekund" testId="rest-more"
+                text "+30 s"
+              button press=stopRest buttonStyle="bordered" min-height=44 aria-label="Ukončit pauzu" testId="rest-stop"
+                image "symbol:close"
+            if canAlert
+              button press=alert buttonStyle="borderless" min-height=44 testId="rest-alert"
+                text "Upozornit i při zamčeném telefonu"
+
+component Stepper
+  props
+    id: string
+    label: string
+    value: string
+    mode: string
+    name: string
+    minus: string
+    plus: string
+    type: action
+    down: action
+    up: action
+  view
+    row gap=10 align-items="center"
+      button appearance="none" press=down aria-label=minus -exact-press-haptic="selection" width=60 height=56 border-radius=14 background-color="well" flex-shrink=0
+        display="flex" align-items="center" justify-content="center" testId=`${id}-minus`
+        image "symbol:minus" color="ink" font-size="1.3rem"
+      column flex=1 min-width=0 align-items="center" gap=0
+        input id=id value=value input=type inputmode=mode keyboardDoneButton=true aria-label=name text-align="center" width="100%" min-height=40
+          font-size="1.9rem" font-weight=700 font-variant-numeric="tabular-nums" color="ink" background-color="transparent" testId=id
+        text label font="-exact-footnote" color="ink.soft"
+      button appearance="none" press=up aria-label=plus -exact-press-haptic="selection" width=60 height=56 border-radius=14 background-color="well" flex-shrink=0
+        display="flex" align-items="center" justify-content="center" testId=`${id}-plus`
+        image "symbol:add" color="ink" font-size="1.3rem"

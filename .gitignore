@@ -1,0 +1,31 @@
+# Expo Exact a nástroje, stáhne je ./exact-local
+/.tools
+/.tools/
+node_modules/
+target/
+dist/
+.exact/
+.wrangler/
+
+# Tajné klíče a osobní nastavení
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+/ios-podpis/nastaveni.env
+
+# Osobní data
+/denik/
+/app/assets/icon/moje.png
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.mov
+*.mp4
+*.m4a
+
+.DS_Store
+__pycache__/
+xcuserdata/

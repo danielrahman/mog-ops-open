@@ -1,0 +1,57 @@
+forma mog
+
+// MOG OPS: the Shopify Polaris palette, light and dark, picked by the system.
+// One meaning per colour: done = done or better, coach = the coach and its estimates,
+// fire = streak and records, xp = XP and level, info = freeze and food in the fridge,
+// trend = the weight trend line. graphic is for strokes and dots only, never text.
+
+theme
+  AccentColor = light-dark(#303030, #ececec)
+  page = light-dark(#f1f1f1, #121212)
+  card = light-dark(#ffffff, #212121)
+  card.inset = light-dark(#f7f7f7, #2a2a2a)
+  well = light-dark(#e3e3e3, #3a3a3a)
+  hairline = light-dark(#ebebeb, #2e2e2e)
+  ink = light-dark(#303030, #ececec)  pair=card
+  ink.soft = light-dark(#616161, #b5b5b5)  pair=card
+  photo.paper = #ffffff  scheme=fixed
+  // Behind the drawn exercises: their dark clothes need a light ground in dark mode too.
+  drawing.paper = light-dark(#f7f7f7, #d9d9d9)
+  scrim = rgba(20, 12, 45, 0.62)  scheme=fixed
+  on.scrim = #ffffff  scheme=fixed
+  graphic = #8a8a8a  scheme=fixed
+  primary = light-dark(#303030, #4a4a4a)
+  on.primary = #ffffff  scheme=fixed
+  bubble.me = light-dark(#303030, #e3e3e3)
+  bubble.me.ink = light-dark(#ffffff, #1a1a1a)  pair=bubble.me
+  bubble.me.soft = light-dark(#d4d4d4, #4a4a4a)  pair=bubble.me
+  done = light-dark(#29845a, #36a872)
+  on.done = light-dark(#ffffff, #0c2a1a)  pair=done
+  done.bg = light-dark(#cdfee1, #12321f)
+  done.ink = light-dark(#0c5132, #86e5ae)  pair=done.bg
+  coach = light-dark(#8051ff, #9b7bff)
+  coach.bg = light-dark(#f1ecff, #261d45)
+  coach.ink = light-dark(#5700d1, #c9b8ff)  pair=coach.bg
+  coach.band = light-dark(rgba(128, 81, 255, 0.42), rgba(155, 123, 255, 0.55))
+  fire = light-dark(#ef6a1b, #ff8a3d)
+  on.fire = light-dark(#ffffff, #2a1206)
+  fire.bg = light-dark(#ffebdd, #3a2112)
+  fire.ink = light-dark(#9e3a00, #ffad75)  pair=fire.bg
+  xp = light-dark(#b28400, #f2c230)
+  xp.bg = light-dark(#ffeb78, #3d3505)
+  xp.ink = light-dark(#4f4700, #ffe266)  pair=xp.bg
+  info.bg = light-dark(#e0f0ff, #0f2a3f)
+  info.ink = light-dark(#00527c, #91d0ff)  pair=info.bg
+  trend = light-dark(#2c6ecb, #7fb0ff)
+  // The shared chat shell (chat/README.md) in this app's colours.
+  chat.me = bubble.me
+  chat.me.ink = bubble.me.ink  pair=chat.me
+  chat.reply = card
+  chat.ink = ink  pair=chat.reply
+  chat.soft = ink.soft  pair=chat.reply
+  chat.line = hairline
+  chat.working = coach.ink
+  chat.action = primary
+  chat.on.action = on.primary
+  chat.danger = danger.ink
+  danger.ink = light-dark(#8e1f0b, #fea6a0)  pair=card

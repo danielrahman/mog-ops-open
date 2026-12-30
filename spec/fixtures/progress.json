@@ -1,0 +1,163 @@
+{
+ "checkin": {
+  "week": 4,
+  "weeksTotal": 12,
+  "daysLogged": 6,
+  "avgKcal": 2430,
+  "avgP": 137,
+  "verdict": {
+   "tone": "ok",
+   "label": "Příjem beze změny"
+  },
+  "summary": "Váha drží, síla roste, pas o 0,5 cm menší."
+ },
+ "weight": {
+  "points": [
+   {
+    "dayKey": "2026-11-13",
+    "kg": 75.6
+   },
+   {
+    "dayKey": "2026-11-15",
+    "kg": 75.5
+   },
+   {
+    "dayKey": "2026-11-17",
+    "kg": 75.7
+   },
+   {
+    "dayKey": "2026-11-19",
+    "kg": 75.4
+   },
+   {
+    "dayKey": "2026-11-21",
+    "kg": 75.4
+   },
+   {
+    "dayKey": "2026-11-23",
+    "kg": 75.3
+   },
+   {
+    "dayKey": "2026-11-25",
+    "kg": 75.5
+   },
+   {
+    "dayKey": "2026-11-27",
+    "kg": 75.2
+   },
+   {
+    "dayKey": "2026-11-29",
+    "kg": 75.3
+   },
+   {
+    "dayKey": "2026-12-01",
+    "kg": 75.2
+   },
+   {
+    "dayKey": "2026-12-03",
+    "kg": 75.1
+   },
+   {
+    "dayKey": "2026-12-05",
+    "kg": 75.3
+   },
+   {
+    "dayKey": "2026-12-07",
+    "kg": 75.0
+   },
+   {
+    "dayKey": "2026-12-09",
+    "kg": 75.1
+   },
+   {
+    "dayKey": "2026-12-11",
+    "kg": 75.0
+   },
+   {
+    "dayKey": "2026-12-13",
+    "kg": 75.1
+   }
+  ],
+  "trend": [
+   {
+    "dayKey": "2026-11-13",
+    "kg": 75.4
+   },
+   {
+    "dayKey": "2026-12-14",
+    "kg": 75.1
+   }
+  ],
+  "latest": 75.1,
+  "change4w": -0.3
+ },
+ "looks": {
+  "photos": [
+   {
+    "id": "lp_1",
+    "week": 1,
+    "mediaId": "m_look1"
+   },
+   {
+    "id": "lp_4",
+    "week": 4,
+    "mediaId": "m_look4"
+   }
+  ],
+  "routines": [
+   {
+    "id": "skin",
+    "label": "Pleť ráno a večer",
+    "done": 26,
+    "of": 28
+   },
+   {
+    "id": "hair",
+    "label": "Střih za 9 dní",
+    "done": 0,
+    "of": 1
+   }
+  ]
+ },
+ "strength": [
+  {
+   "name": "Chest Press",
+   "e1rm": 78,
+   "changePct": 12,
+   "series": [
+    70,
+    71,
+    73,
+    74,
+    76,
+    78
+   ]
+  },
+  {
+   "name": "Lat Pulldown",
+   "e1rm": 65,
+   "changePct": 9,
+   "series": [
+    60,
+    60,
+    62,
+    63,
+    64,
+    65
+   ]
+  },
+  {
+   "name": "Leg Press",
+   "e1rm": 190,
+   "changePct": 15,
+   "series": [
+    165,
+    170,
+    176,
+    180,
+    186,
+    190
+   ]
+  }
+ ]
+}

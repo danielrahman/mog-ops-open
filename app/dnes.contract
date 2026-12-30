@@ -1,0 +1,185 @@
+// Food and energy first. Plans, saved food and coach suggestions follow the log.
+use TodayView, Reply from "./shapes.contract"
+use CoachAvatar, Card, SugarRows, ExpandIcon from "./parts.contract"
+
+component DnesScreen
+  props
+    server: string
+    steps: string
+    showActivity: action
+    shown: bool
+    rev: number
+    openMeal: action
+    connection: string
+    face: string
+  state mealsOpen = false
+  state showTargets = false
+  action toggleTargets
+    showTargets = not showTargets
+  derive dense = today.meals.length > 4
+  // Returning from another tab starts at the budget. A feed update on the
+  // same day must not pull the reader away from the plan or the close button.
+  task returnToDay when shown and ready key=today.dayKey
+    change(startDay)
+  action startDay
+    mealsOpen = false
+    showTargets = false
+    scrollIntoView("day-top", block="start", behavior="instant")
+  action togglePlan
+    mealsOpen = not mealsOpen
+  resource today = loadToday(server) with rev when shown as shape TodayView else empty()
+  mutation briefed as shape Reply refreshes today
+  derive ready = today.loaded and today.server == server
+  derive briefError = match briefed { case some(r) => r.error, case none => "" }
+  action brief(id: string, act: string)
+    if not pending(briefed)
+      send briefed = brief(server, id, act)
+  action reload
+    refresh today
+  view
+    header display="flex" align-items="center" gap=8 padding="8px 16px"
+      text "Dnes" role="heading" aria-level=2 flex=1
+    scroll id="dnes-scroll" flex=1 min-height=0 testId="dnes-scroll"
+      column id="day-top" padding="4px 16px 112px" gap=12
+        if not ready
+          if failed(today)
+            Card()
+              text "Dnešek se nepodařilo načíst." font="-exact-headline"
+              text "Zkontroluj spojení se serverem a zkus to znovu." color="ink.soft"
+              button press=reload buttonStyle="bordered" testId="dnes-retry"
+                text "Zkusit znovu"
+          else
+            column padding=48 align-items="center"
+              progress aria-label="Načítám dnešek" testId="dnes-loading"
+        else
+          column background-color="card" border="1px solid hairline" border-radius=14 padding="13px 15px" gap=8
+            DayBudget(today=today, dense=dense, expanded=showTargets, toggle=toggleTargets)
+          if today.meals.length > 0 or steps != "" or today.closed
+            column background-color="card" border="1px solid hairline" border-radius=14 padding="5px 15px 4px" testId="food-log"
+              row gap=8 align-items="center" flex-wrap="wrap" min-height=36
+                text "Jídla" font="-exact-headline" role="heading" aria-level=2 flex=1
+                if steps != ""
+                  button appearance="none" press=showActivity min-height=44 testId="today-steps" aria-label=`Od půlnoci ${steps} kroků. Otevřít Progres.`
+                    text `${steps} kroků od půlnoci` color="ink.soft" font="-exact-footnote" font-weight=500 font-variant-numeric="tabular-nums"
+              for m in today.meals key=m.id
+                button appearance="none" press=openMeal(m.id) testId=`meal-${m.id}` aria-label=`${m.time}, ${m.title}, ${m.kcal}, ${m.protein}` text-align="left"
+                  row gap=10 align-items="center" width="100%" min-height=44 padding=(dense ? "2px 0" : "5px 0") border-top="1px solid hairline" flex-wrap="wrap"
+                    column flex="1 1 8rem" gap=2 min-width=0
+                      text m.title color="ink" font="-exact-subheadline" font-weight=500 overflow-wrap="break-word"
+                      if not dense
+                        text `${m.time}  ·  ${m.protein}` font="-exact-caption1" color="ink.soft" font-variant-numeric="tabular-nums"
+                    column gap=2 align-items="flex-end"
+                      text m.kcal color="ink" font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums"
+                      if dense
+                        text m.protein color="ink.soft" font="-exact-caption1" font-variant-numeric="tabular-nums"
+                    image "symbol:forward-chevron" color="ink.soft" font-size="0.7rem"
+              if today.closed
+                text "Den uzavřen" font="-exact-footnote" color="done.ink" font-weight=600 padding="6px 0" testId="day-closed"
+              else if today.meals.length == 0
+                text "První jídlo vyfoť, napiš nebo nadiktuj." color="ink.soft" font="-exact-subheadline" padding-bottom=10
+          else
+            text "První jídlo vyfoť, napiš nebo nadiktuj." color="ink.soft" font="-exact-subheadline" padding="4px 6px"
+          if connection == "offline" or connection == "auth"
+            row gap=8 padding="10px 12px" border-radius=12 background-color="info.bg" testId="dnes-offline"
+              image "symbol:info" color="info.ink"
+              text (connection == "auth" ? "Server odmítl token. Zkontroluj spojení v Mozku." : "Bez spojení. Co pošleš, počká ve frontě.")
+                color="info.ink" font="-exact-footnote" flex=1 min-width=0
+          for u in today.upcoming key=u.id
+            row gap=10 align-items="center" flex-wrap="wrap" testId=`upcoming-${u.id}`
+              svg width=14 height=14 viewBox="0 0 14 14" aria-hidden=true flex-shrink=0
+                circle cx=7 cy=7 r=5.5 fill="none" stroke="coach" stroke-width=2 stroke-dasharray="2.6 2"
+              text u.time font="-exact-subheadline" color="ink.soft" font-variant-numeric="tabular-nums" min-width="2.75rem"
+              text u.label flex="1 1 8rem" min-width=0
+          if today.dishes.length > 0 and not today.closed
+            Card()
+              button appearance="none" press=togglePlan min-height=44 aria-expanded=mealsOpen testId="food-plan" width="100%" text-align="left"
+                column gap=6 flex=1 min-width=0 align-items="stretch"
+                  row gap=8 align-items="center" flex-wrap="wrap"
+                    text today.planTitle font="-exact-headline" color="ink" flex="1 1 8rem" testId="food-plan-title"
+                    text `≈ ${today.planTotal}` font="-exact-subheadline" color="ink.soft"
+                    ExpandIcon(expanded=mealsOpen)
+                  if not mealsOpen
+                    text (match today.dishes.at(0) { case some(d) => d.title, case none => "" }) color="coach.ink" font="-exact-subheadline" font-weight=500
+              if mealsOpen
+                text today.planReason color="ink.soft" font="-exact-subheadline" testId="food-reason"
+                for dish in today.dishes key=dish.slot
+                  column padding-top=10 border-top="1px solid hairline" gap=5
+                    text dish.slot color="coach.ink" font="-exact-footnote" font-weight=600
+                    text dish.title font-weight=600
+                    text dish.macros color="ink.soft" font="-exact-footnote" font-variant-numeric="tabular-nums"
+                    text dish.tip font="-exact-subheadline"
+                text "Odhad pro plánování. Do deníku se počítá až to, co sníš." color="ink.soft" font="-exact-caption1"
+          for b in today.briefs key=b.id
+            column background-color="card" border-radius=12 padding=16 gap=10 border="1px solid hairline" testId="brief"
+              row gap=6 align-items="center"
+                image "symbol:sparkles" color="coach.ink"
+                text "Kouč" color="coach.ink" font="-exact-subheadline" font-weight=600
+              text b.title font="-exact-headline" testId="brief-title"
+              text b.body color="ink.soft"
+              row gap=8 flex-wrap="wrap"
+                button press=brief(b.id, "accept") buttonStyle="filled" accent-color="primary" disabled=pending(briefed) testId="brief-accept"
+                  text b.accept
+                button press=brief(b.id, "another") buttonStyle="bordered" disabled=pending(briefed) testId="brief-another"
+                  text b.another
+              if briefError != ""
+                text briefError color="danger.ink" font="-exact-footnote" testId="brief-error"
+          // The server leaves the text empty when the coach has no news or advice ("Zapsáno." stays off).
+          if today.mascot.text != ""
+            row gap=12 align-items="center" padding="0 4px" testId="mascot-line"
+              CoachAvatar(size=40, photo=face)
+              column flex=1 min-width=0 background-color="card" border-radius=12 padding="10px 12px" border="1px solid hairline"
+                text "Kouč" font="-exact-caption1" font-weight=600 color="coach.ink"
+                text today.mascot.text testId="mascot-text"
+
+component DayBudget
+  props
+    today: TodayView
+    dense: bool
+    expanded: bool
+    toggle: action
+  view
+    column gap=10 testId="day-budget"
+      column gap=8
+        row gap=8 align-items="flex-end" flex-wrap="wrap"
+          column flex="1 1 7rem" gap=1 min-width=0
+            text today.kcalCaption color="ink.soft" font="-exact-footnote" testId="kcal-caption"
+            text today.remainingKcal font-size="min(-exact-title1, 38px)" font-weight=700 font-variant-numeric="tabular-nums" testId="remaining-kcal"
+          column gap=2 align-items="flex-end"
+            text today.kcalDetail font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums" testId="kcal-detail"
+            if today.closed
+              text today.balance font="-exact-footnote" font-weight=600
+        view position="relative" height=7 border-radius=4 background-color="well" overflow="hidden"
+          role="progressbar" aria-label=today.eatenLabel aria-valuenow=today.eatenPct aria-valuemin=0 aria-valuemax=100
+          testId="kcal-bar"
+          for s in today.segs key=s.id
+            view position="absolute" top=0 bottom=0 left=`${s.left}%` width=`${s.width}%`
+              background-color=(s.over ? "fire" : "ink")
+          // A card-coloured cut between two meals, so each meal reads as its own piece.
+          for s in today.segs.filter(x => x.left > 0) key=`cut-${s.id}`
+            view position="absolute" top=0 bottom=0 left=`calc(${s.left}% - 1px)` width=2 background-color="card"
+      if dense and not expanded
+        button press=toggle appearance="none" min-height=44 width="100%" text-align="left" testId="day-targets" aria-label="Ukázat denní cíle živin" aria-expanded=false
+          row align-items="center" gap=6 width="100%"
+            row flex=1 min-width=0 flex-wrap="wrap" align-items="baseline" justify-content="space-between" gap=4
+              for n in today.nutrients key=n.id
+                column gap=2
+                  text n.label font="-exact-caption1" color="ink.soft"
+                  text n.actual font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" testId=`compact-${n.id}`
+            ExpandIcon(expanded=false)
+      else
+        if dense
+          button press=toggle appearance="none" min-height=44 width="100%" text-align="left" testId="day-targets" aria-label="Skrýt cíle živin" aria-expanded=true
+            row width="100%" align-items="center"
+              text "Denní cíle" flex=1 font="-exact-subheadline" font-weight=600
+              ExpandIcon(expanded=true)
+        column gap=6
+          for n in today.nutrients key=n.id
+            row gap=5 align-items="center" flex-wrap="wrap" testId=`nutrient-${n.id}`
+              text n.label font="-exact-subheadline" min-width="4.65rem" font-weight=500
+              view height=4 flex="1 1 1rem" border-radius=2 background-color="well" overflow="hidden" aria-hidden=true
+                view height=4 width=`${n.fill}%` border-radius=2 background-color=(n.tone == "goal" ? "done" : "graphic")
+              if n.status != ""
+                text n.status min-width="4.65rem" text-align="right" font="-exact-caption1" color="ink.soft" font-variant-numeric="tabular-nums" testId=`nutrient-${n.id}-status`
+              text n.amount font="-exact-footnote" font-weight=600 font-variant-numeric="tabular-nums" min-width="5.1rem" text-align="right" testId=`nutrient-${n.id}-amount`
+      if today.sugar.line != ""
+        SugarRows(sugar=today.sugar, prefix="day")

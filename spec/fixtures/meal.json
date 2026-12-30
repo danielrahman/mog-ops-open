@@ -1,0 +1,67 @@
+{
+ "id": "m_4",
+ "at": "2026-12-15T01:47:00+01:00",
+ "dayKey": "2026-12-14",
+ "title": "Špagety s kuřetem",
+ "source": "voice",
+ "confidence": "mid",
+ "items": [
+  {
+   "id": "i_4",
+   "name": "Špagety s kuřetem",
+   "kcal": 952,
+   "range": {
+    "low": 710,
+    "high": 1180
+   },
+   "p": 40,
+   "c": 90,
+   "f": 48,
+   "portion": "celá porce",
+   "dbId": "PN19"
+  }
+ ],
+ "eatenFraction": 0.5,
+ "leftover": {
+  "fraction": 0.5,
+  "label": "V lednici ½",
+  "offerTomorrow": true
+ },
+ "totals": {
+  "kcal": 476,
+  "p": 20,
+  "c": 45,
+  "f": 24,
+  "fiber": 2,
+  "range": {
+   "low": 355,
+   "high": 590
+  }
+ },
+ "drivers": [
+  {
+   "id": "d_cream",
+   "label": "smetana",
+   "options": [
+    {
+     "id": "o_less",
+     "label": "Méně smetany",
+     "kcalDelta": -90,
+     "selected": false
+    },
+    {
+     "id": "o_std",
+     "label": "Normálně",
+     "kcalDelta": 0,
+     "selected": true
+    },
+    {
+     "id": "o_more",
+     "label": "Hodně smetany",
+     "kcalDelta": 110,
+     "selected": false
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mog-ops",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "durable_objects": {
+    "bindings": [{ "name": "MOG", "class_name": "Mog" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mog"] }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "mog-ops-media" }],
+  "vars": {
+    "MOG_VERSION": "0.1.0",
+    "MOG_FAKE_MODELS": "0"
+  },
+  // ANTHROPIC_API_KEY and OPENAI_API_KEY are optional secrets: without them the app asks for a key in its setup.
+  "secrets": {
+    "required": ["MOG_TOKEN"]
+  }
+  // Workers AI Whisper (optional speech-to-text) needs an "ai": { "binding": "AI" } entry.
+  // It always runs remotely and is billed, so it is off here. See docs/server.md.
+}

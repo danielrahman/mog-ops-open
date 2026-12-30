@@ -1,0 +1,203 @@
+// Progres: the weekly check-in, strength and the weight trend.
+use Activity, ProgressView from "./shapes.contract"
+use Card, ExpandIcon from "./parts.contract"
+
+component ProgresScreen
+  props
+    server: string
+    healthAvailable: bool
+    connected: bool
+    busy: bool
+    healthError: bool
+    movement: Activity
+    allowHealth: action
+    syncHealth: action
+    stopHealth: action
+    shown: bool
+    rev: number
+    canWeigh: bool
+    startWeight: action
+  state showMovement = false
+  action toggleMovement
+    showMovement = not showMovement
+  state showDays = false
+  resource progress = loadProgress(server) with rev when shown as shape ProgressView else empty()
+  derive ready = progress.loaded and progress.server == server
+  action toggleDays
+    showDays = not showDays
+  action reload
+    refresh progress
+  view
+    header display="flex" align-items="center" gap=8 padding="8px 16px"
+      text "Progres" role="heading" aria-level=2 flex=1
+    scroll id="progres-scroll" flex=1 min-height=0 testId="progres-scroll"
+      column padding="4px 16px 112px" gap=16
+        if healthAvailable
+          Card()
+            if connected
+              button appearance="none" press=toggleMovement min-height=44 aria-expanded=showMovement width="100%" text-align="left" testId="activity-toggle"
+                row align-items="center" gap=8 width="100%"
+                  column flex=1 min-width=0 gap=4
+                    text "Apple Zdraví · od půlnoci" font="-exact-footnote" color="ink.soft"
+                    text (movement.today != "" ? `${movement.today} kroků` : busy ? "Načítám…" : "Kroky zatím chybí") font="-exact-title2" font-weight=700 testId="activity-steps"
+                    if movement.extras != ""
+                      text movement.extras font="-exact-subheadline" color="ink.soft" testId="activity-extras"
+                  ExpandIcon(expanded=showMovement)
+              if movement.week != ""
+                text `Ø ${movement.week} kroků/den · ${movement.basis}` font="-exact-footnote" color="ink.soft" testId="activity-mean"
+              if movement.note != ""
+                text movement.note color="ink.soft" font="-exact-footnote" testId="health-note"
+              if showMovement
+                column gap=10 padding-top=10 border-top="1px solid hairline"
+                  if movement.consistency != ""
+                    text movement.consistency font="-exact-subheadline" white-space="pre-wrap" testId="health-consistency"
+                  text "Posledních 7 dní bez dneška" font="-exact-subheadline" font-weight=600
+                  for day in movement.dates key=day.key
+                    column gap=4
+                      row align-items="baseline" flex-wrap="wrap" gap=6
+                        text day.label font="-exact-footnote" color="ink.soft" min-width=52
+                        text day.steps font="-exact-subheadline" font-variant-numeric="tabular-nums" font-weight=600 flex="1 1 4rem" testId=`health-${day.key}`
+                        if day.extras != ""
+                          text day.extras font="-exact-footnote" color="ink.soft"
+                      if day.steps != "—"
+                        view height=4 border-radius=2 background-color="well" overflow="hidden" aria-hidden=true
+                          view height=4 width=`${day.fill}%` background-color="done" border-radius=2
+                  if movement.month != ""
+                    text movement.month font="-exact-subheadline" testId="health-month"
+                  if movement.year != ""
+                    text movement.year font="-exact-subheadline" testId="health-year"
+                  text "Kroky se počítají od půlnoci, jídlo od 9 ráno. Dny bez měření průměr neovlivní. Aktivní energie nemění cíl jídla." color="ink.soft" font="-exact-footnote"
+                  text "Jen v tomto telefonu. Vypnutím smažeš místní kopii. Údaje v Apple Zdraví zůstanou." color="ink.soft" font="-exact-footnote"
+                  row flex-wrap="wrap" gap=12
+                    button press=syncHealth disabled=busy min-height=44 buttonStyle="bordered" testId="health-sync"
+                      text (busy ? "Načítám…" : "Obnovit")
+                    button press=stopHealth disabled=busy min-height=44 appearance="none" testId="health-stop"
+                      text "Vypnout a smazat kopii" color="danger.ink" font="-exact-subheadline"
+            else
+              row align-items="center" gap=12 flex-wrap="wrap"
+                column flex="1 1 11rem" min-width=0 gap=4
+                  text "Apple Zdraví" font="-exact-headline" role="heading" aria-level=2
+                  text "Kroky, vzdálenost a aktivní energie za rok. Jen v telefonu." font="-exact-footnote" color="ink.soft"
+                button press=allowHealth disabled=busy buttonStyle="bordered" min-height=44 testId="health-connect" aria-label="Připojit Apple Zdraví"
+                  text "Připojit"
+            if healthError
+              text "Zdraví se nepodařilo aktualizovat. Zkontroluj přístup a zkus to znovu." color="danger.ink" font="-exact-footnote" testId="health-error"
+        if not ready
+          if failed(progress)
+            Card()
+              text "Progres se nepodařilo načíst." font="-exact-headline"
+              button press=reload buttonStyle="bordered" testId="progres-retry"
+                text "Zkusit znovu"
+          else
+            column padding=48 align-items="center"
+              progress aria-label="Načítám progres" testId="progres-loading"
+        else
+          if progress.hasCheckin
+            Card()
+              row align-items="baseline" gap=8 flex-wrap="wrap"
+                text progress.checkinTitle font="-exact-title2" font-weight=700 flex="1 1 8rem" role="heading" aria-level=2
+                text progress.period font="-exact-subheadline" color="ink.soft" testId="period"
+              if progress.dates.length == 0 and progress.days.length > 0
+                row gap=5 testId="days"
+                  for d in progress.days key=d.key
+                    column flex=1 min-width=0 gap=5 align-items="center" aria-label=`${d.key}, ${d.state == "logged" ? "jídlo zapsáno" : "bez jídla v deníku"}`
+                      text d.label color="ink.soft" font="-exact-footnote"
+                      view width="100%" height=6 border-radius=3 background-color=(d.state == "logged" ? "done" : "well")
+              row gap=10 flex-wrap="wrap" testId="checkin"
+                Stat(value=progress.daysLogged, label="dní s jídlem")
+                if progress.workouts != ""
+                  Stat(value=progress.workouts, label="zapsané tréninky")
+                else if progress.avgKcal != ""
+                  Stat(value=progress.avgKcal, label="kcal")
+                  Stat(value=progress.avgP, label="bílkovin")
+              if progress.basis != ""
+                text progress.basis color="ink.soft" font="-exact-footnote" testId="basis"
+              if progress.averages.length > 0
+                column gap=10 padding-top=12 border-top="1px solid hairline"
+                  text "Denní průměr / cíl" font="-exact-headline" role="heading" aria-level=3
+                  for n in progress.averages key=n.id
+                    column gap=5
+                      row gap=6 align-items="baseline" flex-wrap="wrap"
+                        text n.label font="-exact-subheadline" flex="1 1 5rem" font-weight=500
+                        text n.amount font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" testId=`progress-${n.id}`
+                      view height=5 border-radius=3 background-color="well" overflow="hidden" aria-hidden=true
+                        view height=5 width=`${n.fill}%` border-radius=3 background-color=(n.tone == "goal" ? "done" : "graphic")
+                  text progress.goalHits font="-exact-footnote" color="ink.soft" testId="progress-goals"
+              if progress.dates.length > 0
+                button press=toggleDays buttonStyle="bordered" min-height=44 aria-expanded=showDays testId="progress-toggle-days"
+                  text (showDays ? "Skrýt jednotlivé dny" : "Ukázat po dnech")
+                if showDays
+                  column gap=10 testId="days"
+                    for d in progress.dates key=d.key
+                      column gap=4 border-top="1px solid hairline" padding-top=10 testId=`progress-day-${d.key}`
+                        row gap=6 align-items="baseline" flex-wrap="wrap"
+                          text d.label flex="1 1 8rem" font-weight=600 font="-exact-subheadline"
+                          if d.status != ""
+                            text d.status font="-exact-footnote" color="ink.soft"
+                        if d.energy != ""
+                          row gap=6 flex-wrap="wrap" align-items="baseline"
+                            text d.energy font="-exact-subheadline" font-variant-numeric="tabular-nums" flex="1 1 6rem"
+                            if d.training != ""
+                              text d.training font="-exact-subheadline"
+                        if d.macros != ""
+                          text d.macros font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+                        if d.sugars != ""
+                          text d.sugars font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+              if progress.verdict != ""
+                text progress.verdict font="-exact-subheadline" font-weight=600 color=(progress.verdictTone == "adjust" ? "fire.ink" : "ink")
+              if progress.summary != ""
+                column gap=4 border-top="1px solid hairline" padding-top=12
+                  text "Poslední hodnocení kouče" color="coach.ink" font="-exact-footnote" font-weight=600
+                  text progress.summary font="-exact-subheadline"
+          else
+            Card()
+              text "První týden" font="-exact-headline"
+              text "Začni jídlem nebo tréninkem. Den se sám uzavře v 9 ráno a pak tu uvidíš první souhrn." color="ink.soft"
+          if progress.strength.length > 0
+            Card()
+              column gap=4
+                text "Síla" font="-exact-headline" role="heading" aria-level=2
+                text "Odhad maxima na jedno opakování. Cviky bez zátěže podle nejdelší série." color="ink.soft" font="-exact-subheadline"
+              for s in progress.strength key=s.name
+                row gap=8 align-items="center" flex-wrap="wrap" testId=`strength-${s.name}` padding-top=10 border-top="1px solid hairline"
+                  text s.name flex="1 1 7rem" min-width=0 font-weight=500
+                  if s.spark != ""
+                    svg width=52 height=20 viewBox="0 0 64 22" aria-hidden=true flex-shrink=0
+                      polyline points=s.spark fill="none" stroke=(s.up ? "done" : "graphic") stroke-width=2.5 stroke-linecap="round" stroke-linejoin="round"
+                  column align-items="flex-end" gap=2
+                    text s.value font-variant-numeric="tabular-nums" font-weight=600
+                    text (s.change == "" ? "První výkon" : s.change) font="-exact-footnote" color=(s.up ? "done.ink" : "ink.soft") font-variant-numeric="tabular-nums" testId=`change-${s.name}`
+              if progress.strength.filter(x => x.change != "").length > 0
+                text "Změna od prvního do posledního bodu, nejvýš za šest tréninků." color="ink.soft" font="-exact-footnote"
+          Card()
+            row align-items="center" gap=8 flex-wrap="wrap"
+              text "Váha" font="-exact-headline" flex="1 1 4rem" role="heading" aria-level=2
+              if progress.weightLatest != ""
+                text progress.weightLatest font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums" testId="weight-latest"
+              if canWeigh
+                button press=startWeight buttonStyle="bordered" min-height=44 testId="weight-start"
+                  text "Zapsat váhu"
+            text progress.weightChange font="-exact-subheadline" color="ink.soft" testId="weight-change"
+            if progress.hasWeight
+              column position="relative" width="100%" aspect-ratio="320 / 150" testId="weight-chart"
+                aria-label=`Váha ${progress.weightLatest}, ${progress.weightChange}`
+                svg width="100%" height="100%" viewBox="0 0 320 150" aria-hidden=true position="absolute" inset=0
+                  for g in progress.grid key=g.label
+                    line x1=0 x2=320 y1=g.y y2=g.y stroke="hairline" stroke-width=1
+                  for d, i in progress.dots key=`d${i}`
+                    circle cx=d.x cy=d.y r=2.6 fill="graphic"
+                  if progress.trend != ""
+                    polyline points=progress.trend fill="none" stroke="trend" stroke-width=2.5 stroke-linecap="round" stroke-linejoin="round"
+                    circle cx=progress.endX cy=progress.endY r=5 fill="trend" stroke="card" stroke-width=2
+                for g in progress.grid key=g.label
+                  text g.label position="absolute" right=0 top=`calc(${g.y / 1.5}% - 15px)`
+                    font-size="min(-exact-caption2, 13px)" color="ink.soft" font-variant-numeric="tabular-nums" aria-hidden=true
+
+component Stat
+  props
+    value: string
+    label: string
+  view
+    column flex="1 1 4.65rem" min-width=0 gap=2
+      text value font="-exact-title3" font-weight=700 font-variant-numeric="tabular-nums"
+      text label font="-exact-footnote" color="ink.soft"

@@ -1,0 +1,582 @@
+// The setup. On a new server it stands in Dnes's place and leads through five pages: you, the API keys, the mog icon,
+// the exercises and a last look. Later each page opens on its own from Mozek. Nothing is saved until the last button,
+// except a key and the icon, which act at once.
+use SetupView, Suggested, PlanDraft, DraftDay, DraftLift, LiftOption, KeyRow, StagedPhoto, Reply from "./shapes.contract"
+use Card, CoachAvatar, ExpandIcon, Tag from "./parts.contract"
+
+shape Screen
+  prefersReducedMotion: bool
+
+fn pageTitle(page: string): string = page == "profil" ? "Kdo jsi" : page == "klice" ? "Připoj AI" : page == "ikona" ? "Mog ikona" : page == "plan" ? "Tvoje cviky" : "Hotovo"
+fn pageLead(page: string): string = page == "profil" ? "Podle toho kouč počítá jídlo a mluví s tebou." : page == "klice" ? "Kouč běží na tvém vlastním klíči. Stačí jeden, se dvěma umí víc." : page == "ikona" ? "Z tvojí fotky vznikne ikona, kterou uvidíš u kouče." : page == "plan" ? "Vyber vybavení a dny. Každý cvik jde vyměnit." : "Ještě poslední kontrola."
+
+component SetupScreen
+  props
+    server: string
+    setup: SetupView
+    // "" leads through all pages; a page's name shows only that one.
+    only: string
+    face: string
+    changed: action
+    done: action
+  resource screen = exactViewport() as shape Screen
+  state step = 0
+  derive pages = ["profil", "klice", "ikona", "plan", "konec"]
+  derive page = only != "" ? only : match pages.at(step) { case some(p) => p, case none => "konec" }
+  derive last = only != "" or page == "konec"
+
+  // ---------- you ----------
+  state nameEdited = false
+  state nameTyped = ""
+  state weight = ""
+  state goalPicked = ""
+  state kcalEdited = false
+  state kcalTyped = ""
+  state proteinEdited = false
+  state proteinTyped = ""
+  state noteEdited = false
+  state noteTyped = ""
+  resource suggested = suggestTargets(weight, goal) as shape Suggested else empty()
+  derive name = nameEdited ? nameTyped : setup.name
+  derive goal = goalPicked != "" ? goalPicked : setup.goal
+  derive note = noteEdited ? noteTyped : setup.note
+  derive kcal = kcalEdited ? kcalTyped : suggested.ok ? suggested.kcal : setup.kcal
+  derive protein = proteinEdited ? proteinTyped : suggested.ok ? suggested.protein : setup.protein
+  action typeName(v: string)
+    nameEdited = true
+    nameTyped = v
+  action typeWeight(v: string)
+    weight = v
+    kcalEdited = false
+    proteinEdited = false
+  action pickGoal(v: string)
+    goalPicked = v
+    kcalEdited = false
+    proteinEdited = false
+  action typeKcal(v: string)
+    kcalEdited = true
+    kcalTyped = v
+  action typeProtein(v: string)
+    proteinEdited = true
+    proteinTyped = v
+  action typeNote(v: string)
+    noteEdited = true
+    noteTyped = v
+
+  // ---------- exercises ----------
+  state gearPicked = ""
+  state daysPicked = 0
+  state edits: string[] = []
+  derive gear = gearPicked != "" ? gearPicked : setup.gear
+  derive templateDays = daysPicked > 0 ? daysPicked : gearPicked == "" ? 0 : setup.planDays >= 2 and setup.planDays <= 4 ? setup.planDays : 3
+  resource plan = planDraft(setup.planJson, gear, templateDays, edits) when setup.loaded as shape PlanDraft else empty()
+  action pickGear(v: string)
+    gearPicked = v
+    edits = []
+  action pickDays(n: number)
+    daysPicked = n
+    edits = []
+  action editPlan(change: string)
+    edits = edits.concat([change])
+    haptic("selection")
+
+  // ---------- saving ----------
+  mutation saved as shape Reply then afterSave
+  derive saveError = match saved { case some(r) => r.error, case none => (failed(saved) ? "Nastavení se nepodařilo uložit. Zkus to znovu." : "") }
+  action save
+    if not pending(saved)
+      send saved = saveSetup(server, name, goal, note, kcal, protein, gear, plan.json, setup.targetsJson)
+  action afterSave
+    match saved
+      case some(r)
+        if r.ok
+          haptic("success")
+          changed()
+          done()
+      case none
+        haptic("error")
+  action next
+    step = min(4, step + 1)
+  action previous
+    step = max(0, step - 1)
+
+  view
+    column flex=1 min-height=0 display="flex" flex-direction="column" background-color="page" testId="setup"
+      scroll id=`setup-scroll-${page}` flex=1 min-height=0 testId="setup-scroll"
+        column padding=(only == "" ? "calc(env(safe-area-inset-top) + 16px) 16px 24px" : "8px 16px 32px") gap=16
+          if only == ""
+            row gap=6 role="img" aria-label=`Krok ${step + 1} z 5` testId="setup-progress"
+              for i in range(5) key=i
+                view flex=1 height=5 border-radius=3 background-color=(i <= step ? "coach" : "well") transition="background-color 220ms ease-out"
+          column gap=4
+            if only == ""
+              text pageTitle(page) role="heading" aria-level=1 font="-exact-title1" font-weight=700 testId="setup-title"
+            text pageLead(page) color="ink.soft"
+          if page == "profil"
+            ProfilePage(name=name, weight=weight, goal=goal, kcal=kcal, protein=protein, estimated=(suggested.ok and not kcalEdited and not proteinEdited),
+              typeName=typeName, typeWeight=typeWeight, pickGoal=pickGoal, typeKcal=typeKcal, typeProtein=typeProtein)
+          if page == "klice"
+            KeysPage(server=server, keys=setup.keys, changed=changed)
+          if page == "ikona"
+            IconPage(server=server, setup=setup, face=face, changed=changed)
+          if page == "plan"
+            PlanPage(plan=plan, gear=gear, days=(templateDays > 0 ? templateDays : plan.count), still=screen.prefersReducedMotion, pickGear=pickGear, pickDays=pickDays, edit=editPlan)
+          if page == "konec" or only == "profil"
+            Card()
+              text "Co má kouč vědět" font="-exact-headline" id="setup-note-label"
+              textarea value=note input=typeNote rows=4 maxlength=500 placeholder="Třeba: nejím ryby, bolí mě pravé rameno, trénuju ráno." aria-labelledby="setup-note-label"
+                width="100%" box-sizing="border-box" padding=12 border-radius=10 border="1px solid hairline" background-color="card.inset" color="ink" testId="setup-note"
+              text "Nepovinné. Přečte si to před každou odpovědí." font="-exact-footnote" color="ink.soft"
+          if page == "konec"
+            Card()
+              row gap=12 align-items="center"
+                CoachAvatar(size=56, photo=face)
+                column flex=1 min-width=0 gap=2
+                  text (name.trim() == "" ? "Tvůj plán" : name.trim()) font="-exact-title3" font-weight=700 testId="setup-summary-name"
+                  text `${kcal} kcal · ${protein} g bílkovin denně` color="ink.soft" font="-exact-subheadline" font-variant-numeric="tabular-nums" testId="setup-summary-targets"
+              for d in plan.days key=d.letter
+                row gap=10 align-items="center" padding-top=10 border-top="1px solid hairline"
+                  text d.weekdayLabel flex=1 font-weight=600
+                  text d.meta color="ink.soft" font="-exact-subheadline" font-variant-numeric="tabular-nums"
+            if not setup.hasOpenai and not setup.hasAnthropic
+              text "Bez klíče kouč neodpovídá. Zapisovat série ťuknutím můžeš i tak a klíč přidáš kdykoli v Mozku." color="fire.ink" background-color="fire.bg" padding=12 border-radius=10 font="-exact-subheadline" testId="setup-no-key"
+          if saveError != ""
+            text saveError color="danger.ink" role="alert" testId="setup-error"
+      row gap=10 padding=(only == "" ? "10px 16px calc(env(safe-area-inset-bottom) + 10px)" : "10px 16px") 
+        if only == "" and step > 0
+          button press=previous buttonStyle="bordered" -exact-control-size="large" min-height=50 testId="setup-back"
+            text "Zpět"
+        if last and (page == "klice" or page == "ikona")
+          button press=done buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 testId="setup-close"
+            text "Hotovo"
+        else if last
+          button press=save buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 disabled=(pending(saved) or plan.count == 0) testId="setup-save"
+            text (pending(saved) ? "Ukládám…" : only == "" ? "Začít" : "Uložit")
+        else
+          button press=next buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 flex=1 testId="setup-next"
+            text (page == "klice" and not setup.hasOpenai and not setup.hasAnthropic ? "Přidat později" : page == "ikona" and setup.icon == "none" ? "Přeskočit" : "Pokračovat")
+
+// ---------- you ----------
+
+component ProfilePage
+  props
+    name: string
+    weight: string
+    goal: string
+    kcal: string
+    protein: string
+    estimated: bool
+    typeName: action
+    typeWeight: action
+    pickGoal: action
+    typeKcal: action
+    typeProtein: action
+  view
+    column gap=16
+      Card()
+        Field(id="setup-name", label="Jak ti říkat", value=name, unit="", mode="text", hint="Přezdívka", change=typeName)
+        Field(id="setup-weight", label="Váha", value=weight, unit="kg", mode="decimal", hint="80", change=typeWeight)
+      Card()
+        text "Cíl" font="-exact-headline" id="setup-goal-label"
+        row role="radiogroup" appearance="none" aria-labelledby="setup-goal-label" gap=8
+          Choice(id="goal-cut", label="Zhubnout", detail="a udržet sílu", on=(goal == "cut"), press=pickGoal("cut"))
+          Choice(id="goal-keep", label="Držet", detail="váhu a sílit", on=(goal == "keep"), press=pickGoal("keep"))
+          Choice(id="goal-gain", label="Nabrat", detail="svaly pomalu", on=(goal == "gain"), press=pickGoal("gain"))
+      Card()
+        text "Denní cíle" font="-exact-headline"
+        Field(id="setup-kcal", label="Energie", value=kcal, unit="kcal", mode="numeric", hint="2300", change=typeKcal)
+        Field(id="setup-protein", label="Bílkoviny", value=protein, unit="g", mode="numeric", hint="150", change=typeProtein)
+        text (estimated ? "Hrubý odhad podle váhy a cíle. Uprav ho, jestli svoje čísla znáš. Týdenní souhrn ti pak řekne, jestli přidat, nebo ubrat." : "Zadej váhu a čísla navrhnu, nebo si napiš vlastní.") font="-exact-footnote" color="ink.soft" testId="setup-estimate"
+        text "Aplikace nenahrazuje lékaře. Při nemoci, v těhotenství nebo s poruchou příjmu potravy si cíle nastav s odborníkem." font="-exact-footnote" color="ink.soft"
+
+component Field
+  props
+    id: string
+    label: string
+    value: string
+    unit: string
+    mode: string
+    hint: string
+    change: action
+  view
+    row gap=10 align-items="center" min-height=44
+      text label flex=1 id=`${id}-label`
+      input value=value input=change inputmode=mode placeholder=hint aria-labelledby=`${id}-label` maxlength=40 autocorrect="off" enterkeyhint="done"
+        width=(mode == "text" ? "11rem" : "6rem") height=44 box-sizing="border-box" padding="0 12px" text-align="right" border-radius=10 border="1px solid hairline" background-color="card.inset" color="ink" font-variant-numeric="tabular-nums" testId=id
+      if unit != ""
+        text unit color="ink.soft" min-width=34
+
+component Choice
+  props
+    id: string
+    label: string
+    detail: string
+    on: bool
+    press: action
+  view
+    button role="radio" aria-checked=on press=press appearance="none" flex=1 min-width=0 min-height=(detail == "" ? 48 : 64) box-sizing="border-box" padding="8px 6px" border-radius=12
+      background-color=(on ? "coach.bg" : "card.inset") border=(on ? "2px solid coach" : "2px solid transparent") testId=id
+      column gap=2 align-items="center" width="100%" text-align="center"
+        text label font-weight=600 color=(on ? "coach.ink" : "ink")
+        if detail != ""
+          text detail font="-exact-caption1" color=(on ? "coach.ink" : "ink.soft")
+
+// ---------- keys ----------
+
+component KeysPage
+  props
+    server: string
+    keys: KeyRow[]
+    changed: action
+  state sentFor = ""
+  state openaiTyped = ""
+  state anthropicTyped = ""
+  action typeKey(provider: string, v: string)
+    if provider == "openai"
+      openaiTyped = v
+    else
+      anthropicTyped = v
+  mutation kept as shape Reply then afterKeep
+  mutation dropped as shape Reply then afterDrop
+  derive busy = pending(kept) or pending(dropped)
+  derive error = match kept { case some(r) => r.error, case none => (failed(kept) ? "Klíč se nepodařilo uložit. Zkus to znovu." : "") }
+  action keep(provider: string, key: string)
+    if key.trim() != "" and not busy
+      sentFor = provider
+      send kept = saveKey(server, provider, key)
+  action afterKeep
+    match kept
+      case some(r)
+        haptic(r.ok ? "success" : "error")
+        if r.ok
+          typeKey(sentFor, "")
+          changed()
+      case none
+        haptic("error")
+  action drop(provider: string)
+    if not busy
+      send dropped = removeKey(server, provider)
+  action afterDrop
+    changed()
+  view
+    column gap=16
+      for k in [keys.filter(x => x.provider == "openai"), keys.filter(x => x.provider != "openai")].flat() key=k.provider
+        KeyCard(row=k, typed=(k.provider == "openai" ? openaiTyped : anthropicTyped), typeKey=typeKey, busy=busy, checking=(pending(kept) and sentFor == k.provider), error=(sentFor == k.provider and not pending(kept) ? error : ""), keep=keep, drop=drop)
+      text "Klíč se uloží zašifrovaný na tvém serveru a zpátky do aplikace se nikdy neposílá. Platíš přímo poskytovateli podle spotřeby. Nastav si u něj měsíční limit."
+        font="-exact-footnote" color="ink.soft"
+
+component KeyCard
+  props
+    row: KeyRow
+    typed: string
+    typeKey: action
+    busy: bool
+    checking: bool
+    error: string
+    keep: action
+    drop: action
+  derive openai = row.provider == "openai"
+  view
+    Card()
+      row gap=10 align-items="center"
+        column flex=1 min-width=0 gap=2
+          text row.label font="-exact-title3" font-weight=700
+          text (openai ? "Kouč, hlasové zprávy a mog ikona" : "Hledání na webu, čtení etiket a týdenní souhrn") font="-exact-footnote" color="ink.soft"
+        Tag(label=(row.connected ? "Připojeno" : "Chybí"), bg=(row.connected ? "done.bg" : "card.inset"), ink=(row.connected ? "done.ink" : "ink.soft"))
+      if row.connected
+        text row.status font="-exact-subheadline" color="ink.soft" testId=`key-status-${row.provider}`
+      input type="password" value=typed input=typeKey(row.provider) placeholder=(row.connected ? "Vložit jiný klíč" : openai ? "sk-…" : "sk-ant-…") aria-label=`Klíč ${row.label}`
+        autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="done" submit=keep(row.provider, typed) aria-invalid=(error != "")
+        width="100%" height=46 box-sizing="border-box" padding="0 12px" border-radius=10 border="1px solid hairline" background-color="card.inset" color="ink" testId=`key-${row.provider}`
+      if error != ""
+        text error color="danger.ink" font="-exact-footnote" role="alert" testId=`key-error-${row.provider}`
+      row gap=8 align-items="center" flex-wrap="wrap"
+        button press=keep(row.provider, typed) buttonStyle="bordered-prominent" accent-color="primary" min-height=44 disabled=(typed.trim() == "" or busy) testId=`key-save-${row.provider}`
+          text (checking ? "Ověřuji…" : "Ověřit a uložit")
+        if row.own
+          button press=drop(row.provider) buttonStyle="borderless" destructive=true min-height=44 disabled=busy testId=`key-remove-${row.provider}`
+            text "Odebrat"
+        else if openai
+          link href="https://platform.openai.com/api-keys" min-height=44 display="flex" align-items="center"
+            text "Kde ho vzít" color="coach.ink"
+        else
+          link href="https://platform.claude.com/settings/keys" min-height=44 display="flex" align-items="center"
+            text "Kde ho vzít" color="coach.ink"
+
+// ---------- the mog icon ----------
+
+component IconPage
+  props
+    server: string
+    setup: SetupView
+    face: string
+    changed: action
+  state picked: StagedPhoto[] = []
+  state stylePicked = ""
+  state consent = false
+  mutation asked as shape Reply then afterAsk
+  mutation switched as shape Reply then afterSwitch
+  mutation removed as shape Reply then afterSwitch
+  derive style = stylePicked != "" ? stylePicked : setup.iconStyle != "" ? setup.iconStyle : "studio"
+  derive portrait = match first(picked) { case some(p) => p.path, case none => "" }
+  derive working = setup.iconWorking or pending(asked)
+  derive error = match asked { case some(r) => (r.ok ? setup.iconError : r.error), case none => (failed(asked) ? "Ikonu se nepodařilo vytvořit. Zkus to znovu." : setup.iconError) }
+  // The stream says when the icon is ready; this asks too, for a phone that lost the stream.
+  task iconWatch when setup.iconWorking
+    every(4000, afterSwitch)
+  action choosePhoto
+    showPicker("pick-portrait")
+  action portraitPicked(files: Picked[])
+    if files.length > 0
+      picked = files.slice(0, 1).map(f => StagedPhoto(path=f.path, type=f.type))
+  action pickStyle(v: string)
+    stylePicked = v
+  action setConsent(on: bool)
+    consent = on
+  action create
+    match first(picked)
+      case some(p)
+        if consent and not working
+          send asked = makeIcon(server, p.path, p.type, style, consent)
+      case none
+        choosePhoto()
+  action afterAsk
+    match asked
+      case some(r)
+        if r.ok
+          picked = []
+          changed()
+      case none
+        haptic("error")
+  action switchPhotos(on: bool)
+    if not pending(switched)
+      send switched = setIconPhotos(server, on)
+  action remove
+    if not pending(removed)
+      send removed = removeIcon(server)
+  action afterSwitch
+    changed()
+  view
+    column gap=16
+      Card()
+        column align-items="center" gap=12 padding="8px 0"
+          view position="relative" width=176 height=176 border-radius=40 overflow="hidden" background-color="coach.bg" display="flex" align-items="center" justify-content="center" testId="icon-preview"
+            if portrait != ""
+              image portrait width=176 height=176 object-fit="cover" alt="Vybraná fotka"
+            else if face != ""
+              image face width=176 height=176 object-fit="cover" alt="Tvoje mog ikona" testId="icon-ready"
+            else
+              image "symbol:person" color="coach.ink" font-size=72
+            if working
+              column position="absolute" inset=0 background-color="scrim" align-items="center" justify-content="center" gap=10
+                progress aria-label="Tvořím ikonu" 
+                text "Tvořím ikonu" color="on.scrim" font-weight=600
+          text (working ? "Trvá to asi minutu. Můžeš pokračovat, doběhne to i bez tebe." : face != "" and portrait == "" ? "Tohle jsi ty v MOG OPS." : portrait != "" ? "Vyber styl a potvrď." : "Obličej zepředu, dobré světlo, jen ty na fotce.")
+            color="ink.soft" text-align="center" font="-exact-subheadline" role="status" testId="icon-status"
+          if not working
+            button press=choosePhoto buttonStyle="bordered" min-height=44 disabled=(not setup.hasOpenai) testId="icon-pick"
+              text (portrait != "" or face != "" ? "Vybrat jinou fotku" : "Vybrat fotku")
+        input type="file" accept="image/*" id="pick-portrait" change=portraitPicked display="none" aria-label="Vybrat fotku obličeje" testId="portrait-input"
+        if not setup.hasOpenai
+          text "Ikonu kreslí OpenAI. Nejdřív připoj klíč OpenAI." color="fire.ink" background-color="fire.bg" padding=12 border-radius=10 font="-exact-subheadline" testId="icon-needs-key"
+      if portrait != "" and not working
+        Card()
+          text "Styl" font="-exact-headline" id="icon-style-label"
+          row role="radiogroup" appearance="none" aria-labelledby="icon-style-label" gap=8
+            Choice(id="style-studio", label="Studio", detail="jako fotka", on=(style == "studio"), press=pickStyle("studio"))
+            Choice(id="style-comic", label="Komiks", detail="kresba", on=(style == "comic"), press=pickStyle("comic"))
+            Choice(id="style-clay", label="Figurka", detail="3D postavička", on=(style == "clay"), press=pickStyle("clay"))
+          row gap=12 align-items="center"
+            text "Na fotce jsem já, je mi aspoň 18 a souhlasím, že se pošle do OpenAI." flex=1 font="-exact-subheadline" id="icon-consent-label"
+            input type="checkbox" switch checked=consent change=setConsent aria-labelledby="icon-consent-label" testId="icon-consent"
+          button press=create buttonStyle="filled" accent-color="primary" -exact-control-size="large" min-height=50 width="100%" disabled=(not consent) testId="icon-create"
+            text "Vytvořit mog ikonu"
+          text "Jeden obrázek zaplatíš přes svůj klíč OpenAI. Původní fotku server hned po vytvoření smaže." font="-exact-footnote" color="ink.soft"
+      if error != "" and not working
+        text error color="danger.ink" role="alert" testId="icon-error"
+      if setup.iconId != ""
+        Card()
+          row gap=12 align-items="center"
+            text "Ukázky cviků s mojí podobou" flex=1 id="icon-photos-label"
+            input type="checkbox" switch checked=setup.iconPhotos change=switchPhotos aria-labelledby="icon-photos-label" testId="icon-photos"
+          text "Ke každému novému zapsanému cviku se dokreslí obrázek s tebou. Každý se platí zvlášť na tvém klíči OpenAI. Jinak uvidíš kreslenou ukázku." font="-exact-footnote" color="ink.soft"
+          button press=remove buttonStyle="borderless" destructive=true min-height=44 disabled=pending(removed) testId="icon-remove"
+            text "Smazat ikonu i obrázky s mojí podobou"
+
+// ---------- exercises ----------
+
+component PlanPage
+  props
+    plan: PlanDraft
+    gear: string
+    days: number
+    still: bool
+    pickGear: action
+    pickDays: action
+    edit: action
+  state open = "A"
+  derive opened = plan.days.filter(d => d.letter == open)
+  derive current = opened.length > 0 ? opened : plan.days.slice(0, 1)
+  derive shown = match first(current) { case some(d) => d.letter, case none => "A" }
+  action show(letter: string)
+    open = letter
+  view
+    column gap=16
+      Card()
+        text "Co máš po ruce" font="-exact-headline" id="gear-label"
+        row role="radiogroup" appearance="none" aria-labelledby="gear-label" gap=8
+          Choice(id="gear-gym", label="Posilovna", detail="stroje i osy", on=(gear == "gym"), press=pickGear("gym"))
+          Choice(id="gear-dumbbells", label="Jednoručky", detail="doma", on=(gear == "dumbbells"), press=pickGear("dumbbells"))
+          Choice(id="gear-bodyweight", label="Bez náčiní", detail="vlastní váha", on=(gear == "bodyweight"), press=pickGear("bodyweight"))
+        text "Kolikrát týdně" font="-exact-headline" id="days-label"
+        row role="radiogroup" appearance="none" aria-labelledby="days-label" gap=8
+          for n in [2, 3, 4] key=n
+            Choice(id=`days-${n}`, label=`${n}×`, detail="", on=(days == n), press=pickDays(n))
+        text plan.summary font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums" testId="plan-summary"
+      row role="radiogroup" aria-label="Trénink" width="100%" -exact-control-size="large" testId="plan-days"
+        for d in plan.days key=d.letter
+          button role="radio" aria-checked=(d.letter == shown) press=show(d.letter) flex=1 aria-label=`${d.title}, ${d.weekdayLabel}` testId=`plan-day-${d.letter}`
+            text `${d.letter} · ${d.weekdayShort}`
+      for d in current key=d.letter
+        PlanDayCard(day=d, still=still, edit=edit)
+
+component PlanDayCard
+  props
+    day: DraftDay
+    still: bool
+    edit: action
+  state adding = false
+  state group = ""
+  derive openGroup = day.groups.filter(x => x.id == groupShown)
+  derive groupShown = group != "" ? group : match first(day.groups) { case some(g) => g.id, case none => "" }
+  action toggleAdd
+    adding = not adding
+  action pickGroup(id: string)
+    group = id
+  action moveDay(v: string)
+    edit(`${day.letter}|weekday|${v}`)
+  action add(name: string)
+    edit(`${day.letter}|add|${name}`)
+  view
+    column gap=12
+      row gap=10 align-items="center"
+        column flex=1 min-width=0 gap=1
+          text day.title font="-exact-title2" font-weight=700 role="heading" aria-level=2 testId="plan-title"
+          text day.meta font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums" testId="plan-day-meta"
+        select value=day.weekday change=moveDay aria-label=`Den pro ${day.title}` testId="plan-weekday"
+          option "Pondělí" value="0"
+          option "Úterý" value="1"
+          option "Středa" value="2"
+          option "Čtvrtek" value="3"
+          option "Pátek" value="4"
+          option "Sobota" value="5"
+          option "Neděle" value="6"
+      for l in day.lifts key=`${day.letter}-${l.name}`
+        LiftCard(day=day.letter, lift=l, many=(day.lifts.length > 1), still=still, edit=edit)
+      button press=toggleAdd buttonStyle="bordered" -exact-control-size="large" min-height=50 width="100%" aria-expanded=adding disabled=(day.lifts.length >= 12) testId="plan-add"
+        text (adding ? "Zavřít nabídku" : "Přidat cvik")
+      if adding
+        Card()
+          row overflow-x="auto" gap=8 role="radiogroup" appearance="none" aria-label="Partie" padding-bottom=4
+            for g in day.groups key=g.id
+              button role="radio" aria-checked=(g.id == groupShown) press=pickGroup(g.id) appearance="none" min-height=40 padding="0 14px" border-radius=20 flex-shrink=0
+                background-color=(g.id == groupShown ? "ink" : "well") testId=`group-${g.id}`
+                text g.label white-space="nowrap" font="-exact-subheadline" font-weight=600 color=(g.id == groupShown ? "card" : "ink")
+          for g in openGroup key=g.id
+            Strip(options=g.options, prefix="add", still=still, choose=add)
+
+component LiftCard
+  props
+    day: string
+    lift: DraftLift
+    many: bool
+    still: bool
+    edit: action
+  state open = false
+  action toggle
+    open = not open
+  action swap(name: string)
+    edit(`${day}|swap|${lift.name}|${name}`)
+  action more
+    edit(`${day}|sets|${lift.name}|1`)
+  action less
+    edit(`${day}|sets|${lift.name}|-1`)
+  action remove
+    edit(`${day}|remove|${lift.name}`)
+  view
+    column background-color="card" border-radius=16 border="1px solid hairline" overflow="hidden" testId=`lift-card-${lift.name}`
+      button appearance="none" press=toggle aria-expanded=open aria-label=`${lift.cs}, ${lift.dose}. Upravit cvik` width="100%" text-align="left" testId=`lift-${lift.name}`
+        row gap=14 align-items="center" padding=12 width="100%" box-sizing="border-box" color="ink"
+          Motion(start=lift.preview, finish=lift.finish, width=96, height=84, still=still)
+          column flex=1 min-width=0 gap=4
+            text lift.cs font="-exact-headline"
+            if lift.name.toLowerCase() != lift.cs.toLowerCase()
+              text lift.name font="-exact-footnote" color="ink.soft"
+            row gap=6 align-items="center" flex-wrap="wrap"
+              Tag(label=lift.muscle, bg="coach.bg", ink="coach.ink")
+              text lift.dose font="-exact-subheadline" font-weight=600 font-variant-numeric="tabular-nums" testId=`dose-${lift.name}`
+          ExpandIcon(expanded=open)
+      if open
+        column gap=14 padding="0 12px 14px" testId=`lift-detail-${lift.name}`
+          if lift.preview != ""
+            row gap=8
+              for f in [lift.preview, lift.finish] key=f
+                column flex=1 min-width=0 gap=4
+                  image f width="100%" aspect-ratio="8 / 7" object-fit="contain" border-radius=10 background-color="drawing.paper" alt=""
+                  text (f == lift.preview ? "Začátek" : "Konec") font="-exact-caption1" color="ink.soft" text-align="center"
+          if lift.technique != ""
+            text lift.technique font="-exact-subheadline"
+          row gap=10 align-items="center"
+            text "Série" flex=1 font-weight=600
+            button press=less buttonStyle="bordered" min-width=48 min-height=44 disabled=(lift.sets <= 1) aria-label="Ubrat sérii" testId="sets-less"
+              image "symbol:minus"
+            text `${lift.sets}` font="-exact-headline" min-width=24 text-align="center" font-variant-numeric="tabular-nums" testId="sets-count"
+            button press=more buttonStyle="bordered" min-width=48 min-height=44 disabled=(lift.sets >= 8) aria-label="Přidat sérii" testId="sets-more"
+              image "symbol:add"
+          if lift.options.length > 0
+            column gap=8
+              text "Vyměnit za" font-weight=600
+              Strip(options=lift.options, prefix="swap", still=still, choose=swap)
+          if many
+            button press=remove buttonStyle="borderless" destructive=true min-height=44 testId="lift-remove"
+              text "Odebrat z tréninku"
+
+// A sideways strip of exercises to pick from.
+component Strip
+  props
+    options: LiftOption[]
+    prefix: string
+    still: bool
+    choose: action
+  view
+    row overflow-x="auto" gap=10 padding-bottom=4
+      for o in options key=o.name
+        button appearance="none" press=choose(o.name) width="7.75rem" flex-shrink=0 border-radius=12 background-color="card.inset" padding=8 text-align="left" aria-label=o.cs testId=`${prefix}-${o.name}`
+          column gap=6 width="100%" color="ink"
+            Motion(start=o.preview, finish=o.finish, width=108, height=94, still=still)
+            text o.cs font="-exact-footnote" font-weight=600 line-clamp=2 min-height=34
+
+keyframes lift
+  0% opacity=0
+  38% opacity=0
+  50% opacity=1
+  88% opacity=1
+  100% opacity=0
+
+// The two drawn positions, faded into each other so the movement shows. Reduced motion shows the start only.
+component Motion
+  props
+    start: string
+    finish: string
+    width: number
+    height: number
+    still: bool
+  view
+    view position="relative" width=width height=height border-radius=10 overflow="hidden" background-color="drawing.paper" flex-shrink=0 aria-hidden=true display="flex" align-items="center" justify-content="center"
+      if start == ""
+        image "symbol:activity" color="graphic" font-size=28
+      else
+        image start width=width height=height object-fit="contain" alt=""
+        if finish != "" and not still
+          view position="absolute" inset=0 background-color="drawing.paper" animation="lift 2600ms ease-in-out infinite"
+            image finish width=width height=height object-fit="contain" alt=""

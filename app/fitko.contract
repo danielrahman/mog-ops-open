@@ -1,0 +1,334 @@
+// Open today's plan before training. A newly logged workout switches back to its sets.
+use Time, PhotoGuide, MediaFile, pathOf, TrainingView, TapLogView, Tapped, WorkoutView, LiftRow, PlanRow, Reply, badgeBg, badgeInk from "./shapes.contract"
+use SetLogger from "./serie.contract"
+use Tag, Card, ExpandIcon, ExerciseIcon from "./parts.contract"
+
+component FitkoScreen
+  props
+    library: PhotoGuide[]
+    portraits: MediaFile[]
+    server: string
+    shown: bool
+    rev: number
+    openWorkout: action
+    restSec: number
+    restUntil: number
+    startRest: action
+    setRest: action
+    changeRest: action
+    notify: string
+    allowNotifications: action
+  state libraryOpen = false
+  action toggleLibrary
+    libraryOpen = not libraryOpen
+  state expandedId = ""
+  state picked = 0
+  state ratedId = ""
+  state chosenFor = ""
+  state chosePlan = false
+  resource training = loadTraining(server) with rev when shown as shape TrainingView else empty()
+  // Sets by a tap. The list is read from the phone, so it is there before any answer and without a signal.
+  resource time = exactTime() as shape Time
+  state asOf = 0
+  state pickedLift = ""
+  state pickedDay = ""
+  state restNow = 0
+  resource taps = loadTapLog(server, round(time.epochAtZero + asOf), time.utcOffset) with training.stamp when server != "" as shape TapLogView else empty()
+  mutation tapped as shape Tapped refreshes taps then afterTap
+  mutation undone as shape Tapped refreshes taps then sendTaps
+  mutation tapsSent as shape Tapped refreshes taps
+  derive liftName = pickedLift != "" and pickedDay == taps.dayKey ? pickedLift : taps.first
+  derive tapError = match tapped { case some(r) => r.error, case none => (failed(tapped) ? "Sérii se nepodařilo uložit do telefonu." : "") }
+  derive restLeft = max(0, restUntil - restNow)
+  task tapDay key=shown
+    change(readClock)
+  action readClock
+    asOf = performanceNow()
+    restNow = round(time.epochAtZero + performanceNow())
+  task tapFlusher when server != "" and taps.waiting > 0
+    every(5000, sendTaps)
+  action sendTaps
+    if not pending(tapsSent)
+      send tapsSent = flushSets(server)
+  action pickLift(name: string)
+    pickedLift = name
+    pickedDay = taps.dayKey
+  action logSet(name: string, kg: number, reps: number, title: string)
+    if not pending(tapped)
+      pickLift(name)
+      asOf = performanceNow()
+      send tapped = tapSet(server, name, kg, reps, title, round(time.epochAtZero + performanceNow()), time.utcOffset)
+  action afterTap
+    match tapped
+      case some(r)
+        if r.ok
+          haptic("success")
+          restNow = round(time.epochAtZero + performanceNow())
+          startRest()
+          sendTaps()
+        else
+          haptic("error")
+      case none
+        haptic("error")
+  action undoSet(id: string)
+    if not pending(undone)
+      send undone = undoSet(server, id, round(time.epochAtZero + performanceNow()), time.utcOffset)
+  task restTicker when restUntil > 0
+    every(500, tickRest)
+  action tickRest
+    let now = round(time.epochAtZero + performanceNow())
+    if restNow < restUntil and now >= restUntil
+      haptic("warning")
+    // A finished rest leaves on its own after ten minutes.
+    if now > restUntil + 600000
+      setRest(0)
+    restNow = now
+  action stopRest
+    setRest(0)
+  mutation effortSet as shape Reply queue refreshes training
+  derive ready = training.loaded and training.server == server
+  derive workoutKey = `${training.latestId}/${training.nextWhen}`
+  derive planOpen = training.hasNext and (not training.hasLatest or (chosenFor == workoutKey ? chosePlan : training.nextWhen == "dnes"))
+  derive saving = pending(effortSet) and ratedId == training.latestId
+  derive effort = saving ? picked : training.effort
+  derive effortError = match effortSet { case some(r) => r.error, case none => "" }
+  action toggleCurrent
+    expandedId = expandedId == training.latestId ? "" : training.latestId
+  action choosePlan(on: bool)
+    chosenFor = workoutKey
+    chosePlan = on
+  action setEffort(n: number)
+    ratedId = training.latestId
+    picked = n
+    send effortSet = setEffort(server, training.latestId, n)
+  action reload
+    refresh training
+  view
+    header display="flex" align-items="center" gap=8 padding="8px 16px"
+      text "Fitko" role="heading" aria-level=2 flex=1
+    scroll id="fitko-scroll" flex=1 min-height=0 testId="fitko-scroll"
+      column padding="4px 16px 112px" gap=16
+        if taps.loaded and taps.server == server
+          for l in taps.lifts.filter(x => x.name == liftName) key="lift"
+            SetLogger(portraits=portraits, lift=l, lifts=taps.lifts, waiting=taps.waiting, busy=(pending(tapped) or pending(undone)), error=tapError,
+              restLeft=restLeft, resting=(restUntil > 0), restSec=restSec, canAlert=(notify == "prompt"),
+              log=logSet, undo=undoSet, pick=pickLift, stopRest=stopRest, changeRest=changeRest, alert=allowNotifications)
+        if not ready
+          if failed(training)
+            Card()
+              text "Trénink se nepodařilo načíst." font="-exact-headline"
+              button press=reload buttonStyle="bordered" testId="fitko-retry"
+                text "Zkusit znovu"
+          else
+            column padding=48 align-items="center"
+              progress aria-label="Načítám trénink" testId="fitko-loading"
+        else
+          if training.hasNext and training.hasLatest
+            row role="radiogroup" aria-label="Trénink" width="100%" -exact-control-size="large" testId="fitko-switch"
+              button role="radio" aria-checked=planOpen press=choosePlan(true) flex=1 testId="fitko-plan"
+                text (training.nextWhen == "dnes" ? "Dnes" : "Plán")
+              button role="radio" aria-checked=(not planOpen) press=choosePlan(false) flex=1 testId="fitko-latest"
+                text "Zápis"
+          if planOpen
+            Card()
+              row align-items="baseline" gap=6 flex-wrap="wrap"
+                text training.nextTitle font="-exact-title2" font-weight=700 flex="1 1 8rem" role="heading" aria-level=2 testId="next-title"
+                text training.nextMeta color="ink.soft" font="-exact-footnote" testId="plan-meta"
+              if training.nextWhen != ""
+                text `Příští trénink · ${training.nextWhen}` color="ink.soft" font="-exact-subheadline"
+              PlanList(portraits=portraits, plan=training.plan, hint=training.nextHint)
+              text "Série zapíšeš nahoře ťuknutím, nebo je po cviku nadiktuj. U jednoruček piš váhu jedné." font="-exact-footnote" color="ink.soft" padding-top=12 border-top="1px solid hairline"
+          else if training.hasLatest
+            Card()
+              column gap=4
+                row align-items="baseline" gap=6 flex-wrap="wrap"
+                  text training.latestTitle font="-exact-title2" font-weight=700 flex="1 1 8rem" role="heading" aria-level=2 testId="latest-title"
+                  Tag(label="Zapsáno", bg="done.bg", ink="done.ink")
+                text training.latestDate font="-exact-subheadline" color="ink.soft"
+                text training.latestMeta font="-exact-footnote" color="ink.soft" testId="latest-meta"
+              WorkoutLifts(portraits=portraits, lifts=training.lifts, prefix="")
+              if training.currentPlan.length > 0
+                button press=toggleCurrent buttonStyle="bordered" min-height=44 testId="toggle-current-plan"
+                  text (expandedId == training.latestId ? "Skrýt dnešní plán" : "Ukázat dnešní plán")
+                if expandedId == training.latestId
+                  PlanList(portraits=portraits, plan=training.currentPlan, hint=training.currentHint)
+              column gap=8 padding-top=12 border-top="1px solid hairline"
+                row align-items="baseline" gap=6 flex-wrap="wrap"
+                  text "Námaha" font-weight=600 flex="1 1 5rem" id="effort-label"
+                  if effort > 0
+                    text effortLabel(effort) font="-exact-subheadline" color="ink.soft" testId="effort-description"
+                  text (effort > 0 ? `${effort} z 5` : "Nezadáno") font="-exact-subheadline" font-variant-numeric="tabular-nums" testId="effort-value"
+                row role="radiogroup" appearance="none" aria-labelledby="effort-label" gap=6 testId="effort"
+                  for n in [1, 2, 3, 4, 5] key=`e${n}`
+                    button role="radio" aria-checked=(effort == n) press=setEffort(n) appearance="none" flex=1 min-height=44
+                      display="flex" justify-content="center" align-items="center" border-radius=10 background-color=(effort == n ? "ink" : "well")
+                      aria-label=`Námaha ${n} z 5, ${effortLabel(n)}` testId=`effort-${n}`
+                      text `${n}` font="-exact-headline" color=(effort == n ? "card" : "ink")
+                row justify-content="space-between" gap=6 flex-wrap="wrap"
+                  text "Velmi lehká" color="ink.soft" font="-exact-footnote"
+                  text "Na doraz" color="ink.soft" font="-exact-footnote"
+                if saving
+                  text "Ukládám námahu…" color="ink.soft" font="-exact-footnote" role="status" testId="effort-saving"
+                else if ratedId == training.latestId and effortError != ""
+                  text effortError color="danger.ink" font="-exact-footnote" role="alert" testId="effort-error"
+          else
+            Card()
+              text "Zatím žádný trénink" font="-exact-headline"
+              text "Vyber nahoře cvik a zapiš první sérii. Nadiktovat ji můžeš taky." color="ink.soft"
+          if training.noteTitle != "" or training.noteBody != ""
+            column background-color="card" border-radius=12 padding=16 gap=6 border="1px solid hairline" testId="coach-note"
+              row gap=6 align-items="center"
+                image "symbol:sparkles" color="coach.ink"
+                text "Kouč po posledním tréninku" color="coach.ink" font="-exact-subheadline" font-weight=600 flex=1 min-width=0
+              if training.noteTitle != ""
+                text training.noteTitle font="-exact-headline"
+              if training.noteBody != ""
+                text training.noteBody color="ink.soft"
+          if library.length > 0
+            Card()
+              button appearance="none" press=toggleLibrary aria-expanded=libraryOpen min-height=44 width="100%" text-align="left" testId="exercise-library"
+                row gap=8 align-items="center" width="100%"
+                  text "Ukázky cviků" font="-exact-headline" color="ink" flex=1
+                  text library.length.toString() font="-exact-subheadline" color="ink.soft"
+                  ExpandIcon(expanded=libraryOpen)
+              if libraryOpen
+                text "Chybí ti cvik? Napiš Kouči třeba „Ukaž mi Face Pull“." font="-exact-footnote" color="ink.soft"
+                for g in library key=g.photoKey
+                  ExerciseRow(rowId=`gallery-${g.photoKey}`, photo=pathOf(portraits, g.photoKey), name=g.name, cs=g.cs, preview=g.preview, thumb=g.thumb, finish=g.finish, technique=g.technique)
+                    text g.name font-weight=600 flex=1 min-width=0
+          if training.history.length > 0
+            Card()
+              text "Historie" font="-exact-headline" role="heading" aria-level=2
+              for h in training.history key=h.id
+                button press=openWorkout(h.id) testId=`history-${h.id}` aria-label=`Detail tréninku, ${h.title}, ${h.date}`
+                  row gap=10 align-items="center" flex-wrap="wrap" min-height=44 width="100%" text-align="left" color="ink"
+                    column flex="1 1 9rem" min-width=0 gap=2
+                      text h.title
+                      text h.date font="-exact-footnote" color="ink.soft"
+                    column align-items="flex-end" gap=2
+                      if h.volume != ""
+                        text h.volume font="-exact-subheadline" font-variant-numeric="tabular-nums"
+                      if h.effort != ""
+                        text h.effort font="-exact-footnote" color="ink.soft"
+                    image "symbol:forward-chevron" color="ink.soft" font-size="0.8rem"
+
+component WorkoutScreen
+  props
+    portraits: MediaFile[]
+    server: string
+    id: string
+    rev: number
+    done: action
+  resource workout = loadWorkout(server, id) with rev when server != "" as shape WorkoutView else empty()
+  derive missing = match failure(workout) { case some(f) => f.code == "not_found", case none => false }
+  action retry
+    refresh workout
+  view
+    header display="flex" align-items="center" padding="8px 16px" gap=8
+      text "Detail tréninku" role="heading" aria-level=2 flex=1
+      button press=done buttonStyle="bordered-prominent" accent-color="primary" aria-label="Hotovo" testId="workout-done"
+        image "symbol:checkmark"
+    scroll id="workout-scroll" flex=1 min-height=0 testId="workout-scroll"
+      column padding="8px 16px 96px" gap=16
+        if workout.id == id and workout.server == server and id != ""
+          Card()
+            column gap=4
+              text workout.title font="-exact-title2" font-weight=700 role="heading" aria-level=2 testId="workout-title"
+              text workout.date font="-exact-subheadline" color="ink.soft" testId="workout-date"
+              text workout.meta font="-exact-footnote" color="ink.soft" testId="workout-meta"
+            WorkoutLifts(portraits=portraits, lifts=workout.lifts, prefix="workout-")
+            if workout.effort > 0
+              row gap=8 align-items="baseline" flex-wrap="wrap" padding-top=12 border-top="1px solid hairline"
+                text "Námaha" flex=1 font-weight=600
+                text `${effortLabel(workout.effort)} · ${workout.effort} z 5` font="-exact-subheadline" testId="workout-effort"
+        else if failed(workout) or server == ""
+          Card()
+            text (missing ? "Trénink se nenašel." : "Trénink se nepodařilo načíst.") font="-exact-headline" testId="workout-error"
+            if missing or server == ""
+              button press=done buttonStyle="bordered" testId="workout-back"
+                text "Zpět"
+            else
+              button press=retry buttonStyle="bordered" testId="workout-retry"
+                text "Zkusit znovu"
+        else
+          column padding=48 align-items="center"
+            progress aria-label="Načítám trénink" testId="workout-loading"
+
+component WorkoutLifts
+  props
+    portraits: MediaFile[]
+    lifts: LiftRow[]
+    prefix: string
+  view
+    column gap=12
+      for l in lifts key=l.name
+        ExerciseRow(rowId=`${prefix}lift-${l.name}`, photo=pathOf(portraits, l.photoKey), name=l.name, cs=l.cs, preview=l.preview, thumb=l.thumb, finish=l.finish, technique=l.technique)
+          column flex=1 min-width=0 gap=3
+            row gap=6 align-items="center" flex-wrap="wrap"
+              text l.name font-weight=600 flex="1 1 9rem" min-width=0
+              if l.badge != ""
+                Tag(label=l.badge, bg=badgeBg(l.badgeKind), ink=badgeInk(l.badgeKind))
+            text l.sets font="-exact-subheadline" font-variant-numeric="tabular-nums" testId=`${prefix}sets-${l.name}`
+            if l.prev != ""
+              text l.prev font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"
+
+fn effortLabel(n: number): string = n == 1 ? "Velmi lehká" : n == 2 ? "Lehká" : n == 3 ? "Střední" : n == 4 ? "Těžká" : "Na doraz"
+
+component ExerciseRow
+  props
+    photo: string
+    rowId: string
+    name: string
+    cs: string
+    preview: string
+    thumb: string
+    finish: string
+    technique: string
+  slot
+  state expanded = false
+  action toggle
+    expanded = not expanded
+  view
+    column gap=10 padding-top=12 border-top="1px solid hairline" testId=rowId
+      row gap=8 align-items="center"
+        if photo != "" or preview != ""
+          button appearance="none" press=toggle aria-expanded=expanded aria-label=`Ukázka cviku ${name}` width=48 height=48 flex-shrink=0 testId=`preview-${rowId}`
+            ExerciseIcon(photo=photo, fallback=preview, size=48)
+        children
+        if technique != "" or photo != ""
+          button appearance="none" press=toggle aria-expanded=expanded aria-label=`Technika cviku ${name}` testId=`technique-${rowId}`
+            width=44 height=44 margin-right=-9 display="flex" align-items="center" justify-content="center"
+            ExpandIcon(expanded=expanded)
+      if expanded and (technique != "" or photo != "")
+        column gap=8 background-color="card.inset" border-radius=10 padding=12 testId=`guide-${rowId}`
+          if cs != ""
+            text cs font="-exact-headline"
+          if photo != ""
+            image photo width="100%" aspect-ratio="2 / 1" object-fit="contain" border-radius=9 background-color="photo.paper" alt=`Výchozí a koncová poloha – ${name}` testId=`personal-${rowId}`
+            text "AI ukázka · orientační provedení" color="ink.soft" font="-exact-caption1"
+          else if thumb != "" and finish != ""
+            row gap=0 aria-hidden=true border-radius=9 overflow="hidden" background-color="drawing.paper"
+              image thumb flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
+              image finish flex=1 min-width=0 aspect-ratio="1 / 1" object-fit="contain" alt=""
+          if technique != ""
+            text (photo != "" and name == "Romanian Deadlift" ? "Lehce pokrč kolena, posouvej boky dozadu a veď jednoručky u stehen. S rovnými zády se vrať do stoje." : technique) font="-exact-subheadline"
+
+component PlanList
+  props
+    portraits: MediaFile[]
+    plan: PlanRow[]
+    hint: string
+  view
+    column gap=12
+      if hint != ""
+        text hint color="ink.soft" font="-exact-subheadline" testId="plan-hint"
+      for p in plan key=p.name
+        ExerciseRow(rowId=`plan-${p.name}`, photo=pathOf(portraits, p.photoKey), name=p.name, cs=p.cs, preview=p.preview, thumb=p.thumb, finish=p.finish, technique=p.technique)
+          column flex=1 min-width=0 gap=3
+            row gap=6 align-items="baseline" flex-wrap="wrap"
+              text p.name font-weight=600 flex="1 1 9rem" min-width=0
+              if p.load != ""
+                text p.load font-weight=600 font-variant-numeric="tabular-nums" testId=`plan-load-${p.name}`
+            text p.target font="-exact-subheadline" font-variant-numeric="tabular-nums" testId=`plan-target-${p.name}`
+            if p.note != ""
+              text p.note font="-exact-footnote" color="ink.soft" font-variant-numeric="tabular-nums"

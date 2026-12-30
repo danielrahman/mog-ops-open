@@ -1,0 +1,30 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "app",
+      "dependencies": {
+        "@exact/background-transfer": "file:.exact/checkout/packages/background-transfer",
+        "@exact/camera": "file:.exact/checkout/packages/camera",
+        "@exact/health": "file:.exact/checkout/packages/health",
+        "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
+        "@exact/notifications": "file:.exact/checkout/packages/notifications",
+        "@exact/recording": "file:.exact/checkout/packages/recording",
+      },
+    },
+  },
+  "packages": {
+    "@exact/background-transfer": ["@exact/background-transfer@file:.exact/checkout/packages/background-transfer", {}],
+
+    "@exact/camera": ["@exact/camera@file:.exact/checkout/packages/camera", { "peerDependencies": { "@exact/media-capture": "1.0.0" }, "optionalPeers": ["@exact/media-capture"] }],
+
+    "@exact/health": ["@exact/health@file:.exact/checkout/packages/health", {}],
+
+    "@exact/media-capture": ["@exact/media-capture@file:.exact/checkout/packages/media-capture", {}],
+
+    "@exact/notifications": ["@exact/notifications@file:.exact/checkout/packages/notifications", {}],
+
+    "@exact/recording": ["@exact/recording@file:.exact/checkout/packages/recording", { "peerDependencies": { "@exact/media-capture": "1.0.0" }, "optionalPeers": ["@exact/media-capture"] }],
+  }
+}

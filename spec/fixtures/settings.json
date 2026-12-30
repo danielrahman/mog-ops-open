@@ -1,0 +1,98 @@
+{
+ "roles": {
+  "chat": {
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "effort": "low"
+  },
+  "photo": {
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5"
+  },
+  "weekly": {
+   "provider": "anthropic",
+   "model": "claude-opus-5-5",
+   "effort": "high"
+  }
+ },
+ "stt": {
+  "provider": "openai",
+  "model": "gpt-4o-transcribe"
+ },
+ "available": [
+  {
+   "provider": "anthropic",
+   "models": [
+    {
+     "id": "claude-fable-5-2",
+     "label": "Fable 5.2"
+    },
+    {
+     "id": "claude-opus-5-6",
+     "label": "Opus 5.6"
+    },
+    {
+     "id": "claude-opus-5-5",
+     "label": "Opus 5.5"
+    },
+    {
+     "id": "claude-sonnet-5-5",
+     "label": "Sonnet 5.5"
+    },
+    {
+     "id": "claude-haiku-5-5",
+     "label": "Haiku 5.5"
+    }
+   ]
+  },
+  {
+   "provider": "openai",
+   "models": [
+    {
+     "id": "gpt-6.2-sol",
+     "label": "GPT-6.2 Sol"
+    },
+    {
+     "id": "gpt-6.1-terra",
+     "label": "GPT-6.1 Terra"
+    },
+    {
+     "id": "gpt-6-luna",
+     "label": "GPT-6 Luna"
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "since": "2026-12-01",
+  "usd": 3.9,
+  "byProvider": [
+   {
+    "provider": "anthropic",
+    "messages": 322,
+    "usd": 3.9
+   },
+   {
+    "provider": "openai",
+    "messages": 90,
+    "usd": 0
+   }
+  ]
+ },
+ "memory": [
+  {
+   "id": "mem_1",
+   "text": "Večeře kolem 21:00, druhé jídlo v 1-2 v noci.",
+   "at": "2026-12-13T02:10:00+01:00"
+  },
+  {
+   "id": "mem_2",
+   "text": "Tatarák na noc ne.",
+   "at": "2026-12-13T02:12:00+01:00"
+  }
+ ],
+ "reminders": {
+  "enabled": true,
+  "maxPerDay": 3
+ }
+}

@@ -1,0 +1,63 @@
+// What a turn is made of. Colours are the app's chat.* tokens (chat/README.md); avatars and cards
+// are the app's own, written beside these.
+
+component ChatQuestion
+  props
+    text: string
+    id: string
+  view
+    text text align-self="flex-end" max-width="84%" padding="8px 12px" border-radius=18 background-color="chat.me" color="chat.me.ink"
+      white-space="pre-wrap" overflow-wrap="break-word" testId=id
+
+// The answer. Its slot is the line under the text: the model, a time, the app's own note.
+// `markdown` draws lists, bold and tables; give it `settled(text)` (chat/turns.ts) while it streams.
+component ChatReply
+  props
+    text: string
+    markdown: bool
+    id: string
+  slot
+  view
+    column gap=2 background-color="chat.reply" border-radius=18 padding="8px 12px" border="1px solid chat.line" min-width=0 max-width="100%"
+      if markdown
+        text text markup="markdown" color="chat.ink" overflow-wrap="break-word" testId=id
+      else
+        text text color="chat.ink" white-space="pre-wrap" overflow-wrap="break-word" testId=id
+      children
+
+// What the assistant is doing. Its line keeps its height when it goes quiet, so the end of an
+// answer moves nothing: write it in the last turn always, with "" when nothing runs.
+component ChatWorking
+  props
+    label: string
+  view
+    row gap=8 min-height=30 padding="0 16px" align-items="center"
+      if label != ""
+        row gap=8 align-items="center" flex=1 min-width=0 testId="turn-status"
+          progress aria-label=label width=14 height=14
+          text label font="-exact-footnote" color="chat.working" role="status" flex=1 min-width=0
+
+// Under a message that waits or was refused: why, and what to do with it. The text stays in the thread.
+component ChatNotice
+  props
+    id: string
+    label: string
+    error: string
+    canRetry: bool
+    retryLabel: string
+    dropLabel: string
+    retry: action
+    drop: action
+  view
+    column gap=4 align-items="flex-end"
+      if label != "" or canRetry
+        row gap=6 align-items="center" flex-wrap="wrap" justify-content="flex-end"
+          if label != ""
+            text label font="-exact-caption1" color=(error != "" or canRetry ? "chat.danger" : "chat.soft") testId=`status-${id}`
+          if canRetry
+            button press=retry buttonStyle="borderless" testId=`retry-${id}`
+              text retryLabel
+            button press=drop buttonStyle="borderless" destructive=true testId=`drop-${id}`
+              text dropLabel
+      if error != ""
+        text error font="-exact-caption1" color="chat.danger" role="alert" testId=`error-${id}`

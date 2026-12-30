@@ -1,0 +1,636 @@
+// View models. The data module (app.ts, lib/map.ts) turns the server's JSON (spec/api.ts)
+// into these flat records: unions become a `kind` string, absent fields become "" or 0,
+// numbers arrive formatted in Czech ("1 280 kcal", "47,5 kg"). Lists of 0 or 1 stand in
+// for an optional record where a view renders it with `for`.
+
+shape Time
+  epochAtZero: number
+  utcOffset: number
+  timeZone: string
+
+shape Defaults
+  server: string
+
+shape MealChange
+  ok: bool
+  message: string
+
+shape Reply
+  ok: bool
+  error: string
+
+shape Joined
+  ok: bool
+  error: string
+  server: string
+
+// A dictation's text, or why there is none (Czech, safe to show).
+shape Transcribed
+  ok: bool
+  text: string
+  error: string
+
+// ---------- Kouč ----------
+
+shape ChipView
+  id: string
+  label: string
+  kind: string
+  say: string
+  mealId: string
+  patch: string
+  route: string
+
+shape ItemView
+  id: string
+  name: string
+  kcal: string
+  amount: string
+  nutrients: string
+  nutrition: string
+  range: string
+  portion: string
+  tag: string
+
+shape LiftRow
+  photoKey: string
+  name: string
+  cs: string
+  finish: string
+  technique: string
+  preview: string
+  thumb: string
+  sets: string
+  prev: string
+  badgeKind: string
+  badge: string
+
+shape FoodStat
+  label: string
+  value: string
+
+shape ReportView
+  kind: string
+  title: string
+  mealId: string
+  workoutId: string
+  items: ItemView[]
+  lifts: LiftRow[]
+  totals: string
+  macros: string
+  stats: FoodStat[]
+  portionLabel: string
+  adjustment: string
+  body: string
+  chips: ChipView[]
+
+shape StagedPhoto
+  path: string
+  type: string
+
+shape Bubble
+  id: string
+  side: string
+  kind: string
+  text: string
+  local: string
+  photos: MediaFile[]
+  mediaId: string
+  duration: string
+  // What was said over a photo (its voice note's transcript); voice messages keep theirs in text.
+  transcript: string
+  status: string
+  statusLabel: string
+  error: string
+  model: string
+  streaming: bool
+  time: string
+  wave: number[]
+  reports: ReportView[]
+  requestId: string
+  retry: bool
+
+// A question and everything that answers it: one row of the thread (chat/thread.contract). The key is
+// the question's requestId, the same while it waits here and once the server has it.
+shape Turn
+  key: string
+  bubbles: Bubble[]
+
+shape Feed
+  server: string
+  turns: Turn[]
+  requestIds: string[]
+  mediaIds: string[]
+  seq: number
+  rev: number
+  open: bool
+  ended: bool
+  endKind: string
+  endStatus: number
+  failures: number
+  retryIn: number
+  revToday: number
+  revTraining: number
+  revProgress: number
+  revSettings: number
+  revReminders: number
+  turnId: string
+  turnStatus: string
+  turnLabel: string
+  hasMore: bool
+
+shape Outbox
+  server: string
+  turns: Turn[]
+  // What is on its way right now, "" when nothing is or the signal is gone.
+  sending: string
+  waiting: number
+  rev: number
+
+shape Queued
+  ok: bool
+  error: string
+  requestId: string
+  sent: number
+  waiting: number
+
+shape PhotoGuide
+  name: string
+  photoKey: string
+  cs: string
+  preview: string
+  thumb: string
+  finish: string
+  technique: string
+
+shape ExerciseGallery
+  library: PhotoGuide[]
+  server: string
+  photos: MediaFile[]
+
+shape MediaFile
+  id: string
+  path: string
+
+// ---------- Dnes ----------
+
+// One meal's share of the day's kcal bar, in the order eaten: where it starts and how wide it
+// is, in % of the bar. The part past the target is its own segment with over.
+shape BudgetSeg
+  id: string
+  left: number
+  width: number
+  over: bool
+
+// Daily intake and target in grams.
+shape NutrientRow
+  actual: string
+  id: string
+  label: string
+  fill: number
+  amount: string
+  tone: string
+  status: string
+
+// What the coach planned for later today: an accepted suggestion, food in the fridge, a workout.
+shape UpcomingRow
+  id: string
+  time: string
+  label: string
+
+shape QuestView
+  id: string
+  label: string
+  xp: string
+  progress: number
+  done: bool
+  detail: string
+
+shape WeekDay
+  key: string
+  label: string
+  state: string
+
+shape RankView
+  id: string
+  name: string
+  // 3 for "Úroveň 3"; 0 when the server's level is unknown to this app.
+  level: number
+  xp: string
+  progress: number
+  nextName: string
+  toNext: string
+
+shape MascotView
+  mood: string
+  text: string
+
+shape BriefView
+  id: string
+  title: string
+  body: string
+  accept: string
+  another: string
+
+shape MealRow
+  id: string
+  time: string
+  title: string
+  kcal: string
+  protein: string
+  confidence: string
+
+shape SugarView
+  line: string
+  hint: string
+  limits: string
+
+shape PlanDish
+  slot: string
+  title: string
+  tip: string
+  macros: string
+
+shape TodayView
+  planTitle: string
+  planReason: string
+  planTotal: string
+  dishes: PlanDish[]
+  server: string
+  loaded: bool
+  dayKey: string
+  dayLabel: string
+  now: string
+  closed: bool
+  // Open day: remaining or over. Closed day: eaten.
+  remainingKcal: string
+  kcalDetail: string
+  balance: string
+  kcalCaption: string
+  // "Snědeno 1 890 z 2 500 kcal" and the same as a whole percent, for the bar.
+  eatenLabel: string
+  eatenPct: number
+  segs: BudgetSeg[]
+  nutrients: NutrientRow[]
+  sugar: SugarView
+  upcoming: UpcomingRow[]
+  briefs: BriefView[]
+  quests: QuestView[]
+  questsDone: string
+  streakDays: number
+  streakLabel: string
+  freezes: string
+  week: WeekDay[]
+  rank: RankView
+  mascot: MascotView
+  meals: MealRow[]
+  workoutTitle: string
+  workoutStatus: string
+
+// ---------- Detail jídla ----------
+
+shape OptionView
+  id: string
+  label: string
+  delta: string
+  selected: bool
+
+shape DriverView
+  id: string
+  label: string
+  // What the choices change, e.g. "Libová -80 kcal · Prorostlá +90 kcal"; empty when nothing.
+  deltas: string
+  options: OptionView[]
+
+shape MealView
+  server: string
+  id: string
+  loaded: bool
+  title: string
+  time: string
+  photoId: string
+  confidence: string
+  confidenceLabel: string
+  fraction: number
+  kcal: string
+  kcalCaption: string
+  rangeLow: string
+  rangeHigh: string
+  rangeLowAt: number
+  rangeHighAt: number
+  pointAt: number
+  protein: string
+  carbs: string
+  sugar: SugarView
+  fat: string
+  fiber: string
+  items: ItemView[]
+  adjustment: string
+  drivers: DriverView[]
+  hasLeftover: bool
+  leftoverLabel: string
+  offerTomorrow: bool
+
+// ---------- Fitko ----------
+
+shape PlanRow
+  photoKey: string
+  name: string
+  target: string
+  load: string
+  note: string
+  cs: string
+  finish: string
+  technique: string
+  preview: string
+  thumb: string
+
+shape HistoryRow
+  id: string
+  date: string
+  title: string
+  volume: string
+  effort: string
+
+shape WorkoutView
+  server: string
+  id: string
+  title: string
+  date: string
+  meta: string
+  effort: number
+  lifts: LiftRow[]
+
+// Logging a set by a tap. `kg` and `reps` are the set offered next, as the fields show them.
+shape TapSet
+  id: string
+  label: string
+  value: string
+  status: string
+  undo: bool
+
+shape TapLift
+  name: string
+  cs: string
+  photoKey: string
+  preview: string
+  // The title of the list group this lift opens; empty inside the group.
+  heading: string
+  search: string
+  step: number
+  title: string
+  target: string
+  last: string
+  kg: string
+  reps: string
+  sets: TapSet[]
+
+shape TapLogView
+  server: string
+  loaded: bool
+  dayKey: string
+  first: string
+  waiting: number
+  lifts: TapLift[]
+
+shape Tapped
+  ok: bool
+  error: string
+  waiting: number
+
+shape TrainingView
+  server: string
+  // Changes with every answer, so what is built on it follows.
+  stamp: number
+  loaded: bool
+  hasNext: bool
+  nextTitle: string
+  nextWhen: string
+  nextMeta: string
+  nextHint: string
+  plan: PlanRow[]
+  currentPlan: PlanRow[]
+  currentHint: string
+  hasLatest: bool
+  latestId: string
+  latestTitle: string
+  latestDate: string
+  latestMeta: string
+  effort: number
+  lifts: LiftRow[]
+  history: HistoryRow[]
+  noteTitle: string
+  noteBody: string
+
+// ---------- Progres ----------
+
+shape WeightDot
+  x: number
+  y: number
+
+shape GridLine
+  y: number
+  label: string
+
+shape StrengthRow
+  name: string
+  value: string
+  change: string
+  up: bool
+  spark: string
+
+shape ProgressDate
+  key: string
+  label: string
+  status: string
+  energy: string
+  macros: string
+  sugars: string
+  training: string
+
+shape ProgressView
+  server: string
+  loaded: bool
+  hasCheckin: bool
+  checkinTitle: string
+  period: string
+  basis: string
+  days: WeekDay[]
+  daysLogged: string
+  avgKcal: string
+  avgP: string
+  workouts: string
+  averages: NutrientRow[]
+  goalHits: string
+  dates: ProgressDate[]
+  verdictTone: string
+  verdict: string
+  summary: string
+  // No weigh-in yet: the chart and its scale stay hidden.
+  hasWeight: bool
+  weightLatest: string
+  weightChange: string
+  dots: WeightDot[]
+  trend: string
+  endX: number
+  endY: number
+  grid: GridLine[]
+  strength: StrengthRow[]
+
+// ---------- Mozek ----------
+
+shape ModelOption
+  id: string
+  label: string
+  checked: bool
+
+shape ProviderModels
+  provider: string
+  label: string
+  models: ModelOption[]
+
+shape RoleView
+  role: string
+  label: string
+  provider: string
+  model: string
+  modelLabel: string
+  effort: string
+  options: ProviderModels[]
+
+shape UsageRow
+  provider: string
+  label: string
+  messages: string
+  usd: string
+
+shape MemoryRow
+  id: string
+  text: string
+  date: string
+
+shape SettingsView
+  server: string
+  loaded: bool
+  roles: RoleView[]
+  chatModel: string
+  stt: string
+  usageSince: string
+  usageTotal: string
+  usage: UsageRow[]
+  memory: MemoryRow[]
+  remindersOn: bool
+  remindersMax: number
+
+shape ReminderView
+  id: string
+  at: number
+  title: string
+  body: string
+  route: string
+
+// ---------- setup ----------
+
+shape KeyRow
+  provider: string
+  label: string
+  connected: bool
+  own: bool
+  status: string
+
+shape SetupView
+  server: string
+  loaded: bool
+  done: bool
+  name: string
+  goal: string
+  note: string
+  kcal: string
+  protein: string
+  gear: string
+  planJson: string
+  targetsJson: string
+  planDays: number
+  keys: KeyRow[]
+  hasOpenai: bool
+  hasAnthropic: bool
+  icon: string
+  iconWorking: bool
+  iconId: string
+  iconStyle: string
+  iconError: string
+  iconPhotos: bool
+
+shape Suggested
+  ok: bool
+  kcal: string
+  protein: string
+
+shape LiftOption
+  name: string
+  cs: string
+  preview: string
+  finish: string
+
+shape LiftGroup
+  id: string
+  label: string
+  options: LiftOption[]
+
+shape DraftLift
+  name: string
+  cs: string
+  muscle: string
+  dose: string
+  sets: number
+  preview: string
+  finish: string
+  technique: string
+  options: LiftOption[]
+
+shape DraftDay
+  letter: string
+  title: string
+  weekday: string
+  weekdayLabel: string
+  weekdayShort: string
+  meta: string
+  lifts: DraftLift[]
+  groups: LiftGroup[]
+
+shape PlanDraft
+  json: string
+  count: number
+  summary: string
+  days: DraftDay[]
+
+// ---------- helpers ----------
+
+// One meaning per colour: green done, purple coach, orange streak, yellow XP, blue info.
+fn confidenceBg(c: string): string = c == "high" ? "done.bg" : c == "low" ? "fire.bg" : "info.bg"
+fn confidenceInk(c: string): string = c == "high" ? "done.ink" : c == "low" ? "fire.ink" : "info.ink"
+fn badgeBg(kind: string): string = kind == "record" ? "fire.bg" : kind == "down" ? "card.inset" : kind == "same" ? "card.inset" : "done.bg"
+fn badgeInk(kind: string): string = kind == "record" ? "fire.ink" : kind == "down" ? "ink.soft" : kind == "same" ? "ink.soft" : "done.ink"
+
+fn pathOf(files: MediaFile[], id: string): string = match first(files.filter(f => f.id == id)) { case some(f) => f.path, case none => "" }
+
+shape Visibility
+  visibilityState: string
+
+shape ActivityDate
+  key: string
+  label: string
+  steps: string
+  fill: number
+  extras: string
+
+shape Activity
+  today: string
+  extras: string
+  week: string
+  consistency: string
+  basis: string
+  month: string
+  year: string
+  dates: ActivityDate[]
+  note: string

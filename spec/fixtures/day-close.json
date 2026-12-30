@@ -1,0 +1,94 @@
+{
+ "dayKey": "2026-12-14",
+ "streak": {
+  "days": 24,
+  "freezesLeft": 1,
+  "todayCounts": true,
+  "week": [
+   {
+    "dayKey": "2026-12-14",
+    "label": "Po",
+    "state": "done"
+   },
+   {
+    "dayKey": "2026-12-15",
+    "label": "Út",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-16",
+    "label": "St",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-17",
+    "label": "Čt",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-18",
+    "label": "Pá",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-19",
+    "label": "So",
+    "state": "future"
+   },
+   {
+    "dayKey": "2026-12-20",
+    "label": "Ne",
+    "state": "future"
+   }
+  ]
+ },
+ "xp": [
+  {
+   "label": "Zapiš 2 jídla",
+   "xp": 20
+  },
+  {
+   "label": "Trénink B",
+   "xp": 50
+  },
+  {
+   "label": "Bílkoviny 130-150 g",
+   "xp": 30
+  },
+  {
+   "label": "Řada 24 dní",
+   "xp": 24
+  }
+ ],
+ "xpTotal": 124,
+ "rankBefore": {
+  "id": "level5",
+  "name": "Úroveň 5",
+  "xp": 2604,
+  "floorXp": 1800,
+  "next": {
+   "id": "level6",
+   "name": "Úroveň 6",
+   "xp": 2700
+  },
+  "progress": 0.893
+ },
+ "rankAfter": {
+  "id": "level6",
+  "name": "Úroveň 6",
+  "xp": 2728,
+  "floorXp": 2700,
+  "next": {
+   "id": "level7",
+   "name": "Úroveň 7",
+   "xp": 3900
+  },
+  "progress": 0.023
+ },
+ "promoted": true,
+ "order": "Zítra volno od fitka. Snídaně do 14:00 s 40 g bílkovin a v 21:00 kotleta.",
+ "mascot": {
+  "mood": "hyped",
+  "text": "Postup na další úroveň."
+ }
+}

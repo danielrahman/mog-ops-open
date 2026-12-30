@@ -1,0 +1,32 @@
+{
+  "name": "mog-ops-server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MOG OPS backend: Cloudflare Worker + Durable Object (Pi Durable) + R2",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "dev-vars": "node scripts/make-dev-vars.mjs",
+    "deploy": "wrangler deploy --secrets-file .dev.vars",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:live": "MOG_LIVE=1 vitest run --config vitest.live.config.ts",
+    "build:check": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "export-denik": "node scripts/export-denik.mjs",
+    "rohlik": "node scripts/connect-rohlik.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.129.0",
+    "@earendil-works/chord": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-durable": "1.12.0",
+    "@earendil-works/pi-schema": "1.12.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "typescript": "6.0.3",
+    "vitest": "5.0.4",
+    "wrangler": "4.173.1"
+  }
+}

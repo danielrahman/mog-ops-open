@@ -1,0 +1,5 @@
+# `npm run dev-vars` writes server/.dev.vars with a random token. Never commit that file.
+MOG_TOKEN=replace-with-a-long-random-string
+# Optional. Without them the app asks for a key in its setup.
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=

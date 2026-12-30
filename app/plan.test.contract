@@ -1,0 +1,18 @@
+size 390x844
+epoch "2026-12-14T20:04:00Z"
+time-zone "Europe/Prague"
+locale "cs-CZ"
+
+test "Plan is advice, not a second food log"
+  type "conn-token" "mog-dev"
+  tap "conn-save"
+  clock data
+  clock data
+  expect tree has "food-plan"
+  expect tree missing "food-reason"
+  tap "food-plan"
+  clock settle
+  expect tree has "food-reason"
+  tap "food-plan"
+  clock settle
+  expect tree missing "food-reason"

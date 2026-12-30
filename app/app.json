@@ -1,0 +1,57 @@
+{
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "MOG OPS",
+  "short_name": "MOG OPS",
+  "id": "app.mogops.tracker",
+  "start_url": "/",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "assets/icon/mog-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "app": {
+    "id": "app.mogops.tracker",
+    "name": "MOG OPS"
+  },
+  "strings": {
+    "base": "cs"
+  },
+  "audio_session": "playback",
+  "env": [
+    "API_BASE_URL"
+  ],
+  "typescript": {
+    "sources": {
+      "spec": "../spec"
+    }
+  },
+  "commands": {
+    "server": [
+      "bun",
+      "mock/server.ts"
+    ]
+  },
+  "server": {
+    "database": false
+  },
+  "host": {
+    "web": {},
+    "ios": {
+      "minimumOS": "26.0",
+      "deviceFamily": [
+        "iphone",
+        "ipad"
+      ]
+    }
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "ios": "0"
+    }
+  }
+}
