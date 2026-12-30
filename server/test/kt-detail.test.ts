@@ -58,7 +58,9 @@ describe("Kalorické tabulky public nutrients", () => {
         if (path === "/foodstuff/filter-list") return Response.json({ data: foods });
         if (path.startsWith("/foodstuff/detail/form/")) return Response.json(form);
         expect(new Headers(init.headers).get("cookie")).toBeNull();
-        expect(init.redirect).toBe("error");
+        expect(init.redirect).toBe("manual");
+        // Throws on an option the Workers runtime does not support, which a fake fetch would hide.
+        new Request("https://example.com", init);
         if (path === "/potraviny/second") return new Response(null, { status: 503 });
         return html(page); // Wrong ID for the third candidate.
       });

@@ -1,71 +1,87 @@
 # MOG OPS
 
-Česká iPhone aplikace na jídlo a posilování s AI koučem. Napíšeš, namluvíš nebo vyfotíš, co jsi snědl nebo odcvičil, a kouč to zapíše. Běží na tvém vlastním serveru a s tvým vlastním API klíčem.
+**Appka na jídlo a fitko s AI koučem. Ty mogguješ, on zapisuje.**
 
-*English: a self-hosted food and lifting tracker for iPhone with an AI coach. You bring your own Cloudflare account and your own OpenAI or Anthropic key. The app and the coach speak Czech only.*
+Napíšeš „kotleta a velkej Birell“ a máš zapsáno. Vyfotíš talíř, taky zapsáno. Nadiktuješ „kladka 47 a půl, jedenáct, deset, devět, poslední na doraz“ a máš sepsanej trénink. Žádný ťukání gramů do tabulek.
+
+Udělal jsem to pro sebe, teď si to může rozjet každej. Běží to na tvým serveru a na tvým API klíči. Data máš ty, já ne.
+
+*English: a self-hosted food and lifting tracker for iPhone with an AI coach that turns your selfie into your app icon. Bring your own Cloudflare account and your own OpenAI or Anthropic key. The app and the coach speak Czech only. Mog responsibly.*
+
+## Dáš selfie, dostaneš mog ikonu
+
+![Selfie, mog ikona a dřep s podobou stejného člověka](docs/obrazky/mog.png)
+
+*Tenhle týpek neexistuje, vygenerovala ho AI. Ikona a dřep jsou z něj, vyplivla je appka.*
+
+- **Ikona:** studio, komiks nebo 3D figurka. Sedí u kouče a po nový instalaci i na ploše iPhonu.
+- **Cviky s tebou:** zapneš „Ukázky cviků s mojí podobou“ a každej cvik se po první zapsaný sérii nakreslí s tebou, obě polohy. Funguje to i na cvik, kterej appka vůbec nezná.
+- **Bez ksichtu to jede taky:** nech to vypnutý a máš normální ilustrace zadarmo.
+
+## Co to umí dál
 
 ![Nastavení: klíče, mog ikona a cviky](docs/obrazky/nastaveni.png)
 
-## Co umí
+- **Jídlo:** text, hlas nebo fotka. Kouč odhadne kalorie a bílkoviny, ukáže rozmezí a navrhne, co sníst dál.
+- **Plán na míru:** řekneš posilovna, jednoručky nebo nic, kolikrát týdně, a máš plán. Každej cvik jde vyměnit.
+- **75 cviků** s návodem, 71 z nich s obrázkem obou poloh.
+- **Zápis na ťuknutí:** série, pauza, další série. Appka si pamatuje, cos dal minule, a hlídá rekordy.
+- **Vlastní klíč:** vložíš ho v appce, server ho ověří a uloží zašifrovanej.
 
-- **Jídlo**: zápis textem, hlasem nebo fotkou, odhad kalorií a živin s rozmezím, denní cíle a návrh, co sníst dál.
-- **Trénink**: plán A/B/C podle vybavení a počtu dnů, zápis sérií ťuknutím nebo větou, osobní rekordy.
-- **Vlastní AI klíč**: v aplikaci vložíš klíč OpenAI, Anthropic, nebo oba. Server ho ověří a uloží zašifrovaný.
-- **Mog ikona**: z tvojí fotky vznikne portrét pro kouče a při instalaci i pro ikonu na ploše. Když chceš, kreslí se s tvojí podobou i ukázky cviků.
-- **Cviky**: 75 cviků s návodem, 71 z nich s ilustrací obou poloh. V nastavení každý vyměníš, přidáš nebo mu změníš série.
+## Jakej klíč
+
+| | jen OpenAI | jen Anthropic | oba |
+| --- | --- | --- | --- |
+| zápis textem a fotkou | jo | jo | jo |
+| hlasovky | jo | ne | jo |
+| mog ikona a cviky s tebou | jo | ne | jo |
+| hledání jídla na webu, drobný písmo z etiket | ne | jo | jo |
+
+Když chceš jen jeden, vem OpenAI. Bez něj nemáš ikonu.
+
+Platíš rovnou jim, podle spotřeby. V mým testu vyšla ikona, jeden cvik a jedna zpráva dohromady asi na 0,15 USD podle odhadu serveru. Každej další cvik s tebou je další placenej obrázek, tak si u nich nastav měsíční limit.
 
 ## Co potřebuješ
 
 - Mac s [Node.js](https://nodejs.org), [Bunem](https://bun.sh), [Rustem](https://rustup.rs) a Xcode
-- iPhone s iOS 26 nebo novějším
-- účet [Cloudflare](https://dash.cloudflare.com/sign-up) se zapnutým úložištěm R2
+- iPhone s iOS 26 a novějším
+- účet [Cloudflare](https://dash.cloudflare.com/sign-up) se zapnutým R2
 - klíč [OpenAI](https://platform.openai.com/api-keys) nebo [Anthropic](https://console.anthropic.com/settings/keys)
-- Apple ID. Bezplatný podpis vydrží 7 dní, pak aplikaci nainstaluješ znovu. Data zůstanou.
+- Apple ID. Bezplatnej podpis drží 7 dní, pak appku nainstaluješ znova. Data zůstanou.
 
-## Zprovoznění
+## Jak to rozjet
 
-1. Nasaď server podle [docs/server.md](docs/server.md). Dostaneš jeho adresu a token.
-2. Nainstaluj aplikaci podle [docs/aplikace.md](docs/aplikace.md).
-3. Při prvním spuštění vlož adresu a token. Aplikace tě pak provede cíli, klíči, ikonou a cviky.
+1. Hoď nahoru server: [docs/server.md](docs/server.md). Vypadne z něj adresa a token.
+2. Nainstaluj appku: [docs/aplikace.md](docs/aplikace.md).
+3. Otevři ji, vlož adresu a token. Zbytek tě provede sám: cíle, klíče, ksicht, cviky.
 
-Aplikaci si můžeš prohlédnout i bez serveru a bez klíčů v prohlížeči, viz [docs/aplikace.md](docs/aplikace.md#vyzkoušení-v-prohlížeči).
+Chceš si to jen prohlídnout? [V prohlížeči to jede](docs/aplikace.md#vyzkoušení-v-prohlížeči) i bez serveru a bez klíčů.
 
-## Který klíč zvolit
+## Kam jdou tvoje data
 
-| | jen OpenAI | jen Anthropic | oba |
-| --- | --- | --- | --- |
-| zápis textem a fotkou | ano | ano | ano |
-| hlasové zprávy | ano | ne | ano |
-| mog ikona a obrázky cviků | ano | ne | ano |
-| hledání jídel na webu, čtení drobného písma z etiket | ne | ano | ano |
+- Server je jen pro jednoho. Kdo má token, vidí všechno, tak ho nikomu nedávej.
+- Text, hlas a fotky jdou k tomu, čí klíč používáš. Názvy jídel jdou i do Kalorických tabulek, když v nich kouč hledá.
+- Selfie jde do OpenAI. Server ji po dodělání ikony smaže, ikonu si nechá. **Nahrávej jen sebe a jen když ti je 18+.** Moggovat cizím ksichtem je slabý.
+- Kroky a aktivita z Apple Zdraví zůstávají v telefonu.
 
-Za používání platíš přímo poskytovateli. Nejdražší jsou obrázky: ikona je jedno generování, každý cvik s tvojí podobou další. Nastav si u poskytovatele měsíční limit.
+## Na co bacha
 
-## Soukromí
-
-- Server je tvůj a má jednoho uživatele. Kdo zná token, vidí všechno, takže ho nikomu nedávej.
-- Text, hlas a fotky jdou k poskytovateli AI, jehož klíč používáš. Názvy potravin jdou i do Kalorických tabulek, když je kouč hledá.
-- Fotka pro mog ikonu jde do OpenAI. Tvůj server ji po dokončení smaže, ikonu si nechá. Nahrávej jen sebe a jen když ti je aspoň 18.
-- Kroky a aktivitu z Apple Zdraví aplikace čte a ukazuje jen v telefonu.
-
-## Omezení
-
-- Aplikace počítá logický den od 9:00 do 9:00 v pražském čase.
-- Kalorické tabulky a Rohlík jsou cizí služby. Projekt s nimi není nijak spojený a napojení může přestat fungovat. Než ho zapneš, přečti si jejich podmínky.
-- Kalorie jsou odhad. Aplikace nenahrazuje lékaře ani nutričního terapeuta.
+- Den začíná v 9:00 pražskýho času. Jídlo ve dvě ráno se tak počítá k předchozímu dni.
+- Kalorické tabulky a Rohlík jsou cizí služby. Nemám s nimi nic společnýho a napojení může kdykoli spadnout. Mrkni na jejich podmínky.
+- Kalorie jsou odhad. Kouč není doktor ani nutriční terapeut.
 
 ## Co je kde
 
-| Složka | Obsah |
+| Složka | Co tam je |
 | --- | --- |
-| `app/` | aplikace v [Expo Exact](https://github.com/expo/exact) |
-| `server/` | Cloudflare Worker, Durable Object a kouč na knihovně Pi |
-| `spec/` | smlouva mezi aplikací a serverem, pravidla hry a cviky |
-| `data/` | recepty, které kouč zná |
-| `testy-app/` | testy knihoven aplikace |
+| `app/` | appka v [Expo Exact](https://github.com/expo/exact) |
+| `server/` | Cloudflare Worker, databáze a kouč |
+| `spec/` | domluva mezi appkou a serverem, pravidla hry, cviky |
+| `data/` | recepty, který kouč zná |
+| `testy-app/` | testy |
 | `ios-podpis/` | instalace do iPhonu |
-| `zdravi/` | samostatný import exportu z Apple Zdraví na Macu |
+| `zdravi/` | import dat z Apple Zdraví na Macu |
 
 ## Licence
 
-[MIT](LICENSE). Ilustrace cviků a knihovny třetích stran mají vlastní licence, viz [THIRD_PARTY.md](THIRD_PARTY.md).
+[MIT](LICENSE). Ber, předělávej, moggni mě. Obrázky cviků a knihovny mají vlastní licence, jsou v [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -155,7 +155,7 @@ export function httpKt(fetcher: (url: string, init: RequestInit) => Promise<Resp
     try {
       res = await fetcher(ORIGIN + path, {
         headers: { "user-agent": USER_AGENT, accept, "accept-language": "cs-CZ,cs;q=0.9" },
-        redirect: "error",
+        redirect: "manual", // workerd refuses "error"; a 3xx fails the res.ok check below
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
     } catch (err) {

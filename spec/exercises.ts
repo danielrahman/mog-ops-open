@@ -68,7 +68,7 @@ export const EXERCISES: ExerciseDef[] = [
   // Dumbbells and bodyweight at home.
   { name: "Barbell Squat", full: "Barbell Back Squat", cs: "Dřep s osou", aliases: ["dřep", "dřepy", "squat", "back squat", "squats", "dřepy s osou"], step: 2.5, extra: true },
   { name: "Hip Thrust", full: "Barbell Hip Thrust", cs: "Hip thrust s osou", aliases: ["hip thrusts", "barbell hip thrusts"], step: 2.5, extra: true },
-  { name: "Goblet Squat", full: "Goblet Squat", cs: "Dřep s jednoručkou u hrudi", aliases: ["goblet dřep", "dřep s jednoručkou", "goblet squats"], step: 2, extra: true },
+  { name: "Goblet Squat", full: "Dumbbell Goblet Squat", cs: "Dřep s jednoručkou u hrudi", aliases: ["goblet dřep", "dřep s jednoručkou", "goblet squats"], step: 2, extra: true },
   { name: "Dumbbell Lunge", full: "Dumbbell Lunge", cs: "Výpady s jednoručkami", aliases: ["výpady", "výpad", "lunges", "dumbbell lunges"], step: 2, extra: true },
   { name: "Dumbbell Floor Press", full: "Dumbbell Floor Press", cs: "Tlaky jednoruček na zemi", aliases: ["floor press", "tlaky na zemi"], step: 2, extra: true },
   { name: "Bent-Over Dumbbell Row", full: "Bent-Over Two-Dumbbell Row", cs: "Přítahy jednoruček v předklonu", aliases: ["přítahy v předklonu s jednoručkami", "bent over dumbbell rows"], step: 2, extra: true },
